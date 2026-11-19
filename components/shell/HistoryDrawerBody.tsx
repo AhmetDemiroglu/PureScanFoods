@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppColors } from '../../constants/colors';
 import { useAuth } from '../../context/AuthContext';
 import { getScanHistoryFromDB, ScanResult } from '../../lib/firestore';
-import { scanToResultData } from '../../lib/scanHistory';
+import { scanToResultData, scanSummary } from '../../lib/scanHistory';
+import { useUser } from '../../context/UserContext';
 import { doc, deleteDoc as firestoreDelete, collection, getDocs, writeBatch } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { TempStore } from '../../lib/tempStore';
@@ -17,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../context/ThemeContext';
 import { useShell } from '../../context/ShellContext';
 import * as haptics from '../../lib/haptics';
-import { getScoreColor, getScoreBg } from '../../lib/scoreLevel';
+import { getScoreColor, getScoreBg, formatScore } from '../../lib/scoreLevel';
 
 
 
@@ -56,6 +57,9 @@ const formatDate = (
 
 export default function HistoryDrawerBody() {
   const { t, i18n } = useTranslation();
+  // Liste, sonuç ekranıyla aynı motoru ve ana profilin GÜNCEL halini kullanır.
+  const { profilesData } = useUser();
+  const ownerProfile = profilesData['main_user'];
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { user } = useAuth();
@@ -156,8 +160,9 @@ export default function HistoryDrawerBody() {
 
   // --- RENDER ---
   const renderCard = ({ item }: { item: ScanResult }) => {
-    const scoreColor = getScoreColor(item.score);
-    const scoreBg = getScoreBg(item.score);
+    const summary = scanSummary(item, ownerProfile, t, i18n.language);
+    const scoreColor = getScoreColor(summary.score);
+    const scoreBg = getScoreBg(summary.score);
 
     const getBadgeIcon = (badge: string): keyof typeof Ionicons.glyphMap => {
       if (badge.includes('SUGAR')) return 'water';
@@ -200,7 +205,7 @@ export default function HistoryDrawerBody() {
 
           {/* Score Badge - Overlay */}
           <View style={[styles.scoreBadge, { backgroundColor: scoreColor }]}>
-            <Text style={styles.scoreBadgeText}>{item.score}</Text>
+            <Text style={styles.scoreBadgeText}>{formatScore(summary.score)}</Text>
           </View>
 
           {/* Date - Overlay */}
@@ -239,8 +244,8 @@ export default function HistoryDrawerBody() {
           <Text style={styles.cardName} numberOfLines={1}>{item.productName}</Text>
 
           {/* Verdict (truncated) */}
-          {item.verdict && (
-            <Text style={styles.cardVerdict} numberOfLines={2}>{item.verdict}</Text>
+          {!!summary.verdict && (
+            <Text style={styles.cardVerdict} numberOfLines={2}>{summary.verdict}</Text>
           )}
         </View>
       </TouchableOpacity>

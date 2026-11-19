@@ -1,0 +1,40 @@
+// Sonuç verisini ekrana hazırlar: katkı listesine puanda sayılan ama yapay zekanın atladığı kodları ekler,
+// NOVA metnini motorun NOVA grubuyla uyumlu kılar. Saf fonksiyon.
+import { getAdditiveInfo, getNovaInfo } from "../../constants/additives";
+import { resolveAdditiveCode } from "./facts";
+import type { ProductFacts } from "./types";
+
+export type Lang = "tr" | "en" | "es";
+
+export function prepareDetails(details: any, f: ProductFacts, lang: Lang): any {
+    const d = { ...(details || {}) };
+    const aiAdditives: any[] = Array.isArray(d.additives) ? d.additives : [];
+    const listed = new Set(aiAdditives.map((a) => resolveAdditiveCode(a?.code)).filter(Boolean));
+    const missing = f.additives
+        .filter((c) => !listed.has(c))
+        .map((c) => {
+            const info: any = getAdditiveInfo(c);
+            return {
+                code: c,
+                name: lang === "tr" ? info.nameTr : lang === "es" ? info.nameEs : info.name,
+                risk: info.risk === "HAZARDOUS" ? "Hazardous" : info.risk === "CAUTION" ? "Caution" : "Safe",
+                description: lang === "tr" ? info.reasonTr : lang === "es" ? info.reasonEs : info.reason,
+            };
+        });
+    d.additives = [...aiAdditives, ...missing];
+    d.ingredients_full_text = f.fullText;
+
+    const group = f.nova.group;
+    if (group) {
+        const info = getNovaInfo(group);
+        const label = lang === "tr" ? info.labelTr : lang === "es" ? info.labelEs : info.label;
+        const aiGroup = Number(d.processing?.nova_group);
+        d.processing = {
+            ...(d.processing || {}),
+            nova_group: group,
+            classification: `${label} (NOVA ${group})`,
+            ...(aiGroup !== group ? { description: lang === "tr" ? info.descriptionTr : lang === "es" ? info.descriptionEs : info.description } : {}),
+        };
+    }
+    return d;
+}

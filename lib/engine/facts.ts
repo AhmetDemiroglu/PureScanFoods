@@ -1,0 +1,453 @@
+// Ham girdiyi (yapay zeka çıktısı, OpenFoodFacts kaydı, eski geçmiş kaydı) ProductFacts'e çevirir.
+// Kural: bilinmeyen değer YOK sayılır, asla 0'a çevrilmez. Her değer kaynağıyla birlikte saklanır.
+import type { AllergenType } from "../allergens";
+import { getAdditiveInfo } from "../../constants/additives";
+import {
+    CONSISTENCY, ENGINE_VERSION, KCAL_PER_G, KJ_PER_KCAL, OFF_STALE_YEARS, SALT_PER_SODIUM,
+} from "./thresholds";
+import {
+    INGREDIENT_TAGS, ORIGINS, PRODUCT_CATEGORIES,
+    type IngredientFact, type IngredientTag, type NsGroup, type NutrientKey, type NutrientSource,
+    type NutritionFacts, type Origin, type Per100, type ProductCategory, type ProductFacts, type QualityNote,
+} from "./types";
+import { allergensFromOffTags, allergensFromText, parseStatements, tagsFromText, UPF_MARKER_TERMS } from "./lexicon";
+import { fold, hasTerm } from "./text";
+
+const ALLERGEN_SET = new Set<string>([
+    "GLUTEN", "CRUSTACEANS", "EGGS", "FISH", "PEANUTS", "SOYBEANS", "MILK", "TREE_NUTS", "CELERY", "MUSTARD",
+    "SESAME", "SULPHITES", "LUPIN", "MOLLUSCS", "CORN", "NIGHTSHADES", "COCONUT", "BANANA", "AVOCADO", "KIWI",
+    "LATEX_FRUITS", "NICKEL",
+]);
+const TAG_SET = new Set<string>(INGREDIENT_TAGS);
+const ORIGIN_SET = new Set<string>(ORIGINS);
+const CATEGORY_SET = new Set<string>(PRODUCT_CATEGORIES);
+
+/** Sonlu sayı ise döner, değilse null. Sayı biçimli metin ("12,5") de kabul edilir. */
+export function num(v: unknown): number | null {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string") {
+        const s = v.trim().replace(",", ".");
+        if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+    }
+    return null;
+}
+const nonNeg = (v: unknown): number | null => {
+    const n = num(v);
+    return n != null && n >= 0 ? n : null;
+};
+const arr = <T = any>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+const allergenList = (v: unknown): AllergenType[] =>
+    arr(v).map((x) => String(x).toUpperCase()).filter((x) => ALLERGEN_SET.has(x)) as AllergenType[];
+const uniq = <T,>(xs: T[]): T[] => Array.from(new Set(xs));
+
+/* ───────────── Katkı kodları ───────────── */
+/** "en:e322i" / "E 341 iii" / "e450" -> veritabanındaki kod ("E322", "E341", "E450"); yoksa null. */
+export const resolveAdditiveCode = (raw: unknown): string | null => {
+    const c = String(raw ?? "").replace(/^[a-z]{2}:/i, "").toUpperCase().replace(/[\s-]/g, "");
+    if (!c) return null;
+    if (getAdditiveInfo(c)) return c;
+    const base = c.match(/^E\d{3,4}/)?.[0];
+    return base && getAdditiveInfo(base) ? base : null;
+};
+
+function collectAdditives(aiAdditives: unknown, offTags: unknown, fullText: string): string[] {
+    const codes = new Set<string>();
+    const off = arr(offTags);
+    const source = off.length ? off : arr(aiAdditives).map((a: any) => a?.code);
+    for (const raw of source) {
+        const code = resolveAdditiveCode(raw);
+        if (code) codes.add(code);
+    }
+    // Yapay zeka listesi her zaman eklenir: OFF etiketi eksik olabilir.
+    for (const a of arr(aiAdditives)) {
+        const code = resolveAdditiveCode((a as any)?.code);
+        if (code) codes.add(code);
+    }
+    const re = /\bE\s?-?\s?(\d{3,4}[a-z]{0,3})\b/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(fullText)) !== null) {
+        const code = resolveAdditiveCode("E" + m[1]);
+        if (code) codes.add(code);
+    }
+    return Array.from(codes).sort();
+}
+
+/* ───────────── Besin değerleri ───────────── */
+type RawNutrition = Partial<Record<NutrientKey, number | null>>;
+
+/** Tutarlılık denetimi: geçemeyen tablo ölçülmüş veri sayılmaz. */
+export function nutritionConsistent(v: RawNutrition): boolean {
+    const t = CONSISTENCY.tolerance;
+    const { energyKcal, fat, satFat, carbs, sugar, fiber, protein, salt } = v;
+    if (sugar != null && carbs != null && sugar > carbs + t) return false;
+    if (satFat != null && fat != null && satFat > fat + t) return false;
+    // Lif toplama katılmaz: ABD tipi veride (OFF'ta sık) karbonhidrat lifi zaten içerir, iki kez sayılırdı.
+    const sum = (fat ?? 0) + (carbs ?? 0) + (protein ?? 0) + (salt ?? 0);
+    if (sum > CONSISTENCY.maxMacroSum) return false;
+    if (energyKcal != null && fat != null && carbs != null && protein != null && energyKcal >= CONSISTENCY.energyMinKcal) {
+        const calc = KCAL_PER_G.fat * fat + KCAL_PER_G.carbs * carbs + KCAL_PER_G.protein * protein + KCAL_PER_G.fiber * (fiber ?? 0);
+        const rel = Math.abs(energyKcal - calc) / Math.max(energyKcal, calc);
+        if (rel > CONSISTENCY.energyRelDiff) return false;
+    }
+    return true;
+}
+
+function toPer100(raw: RawNutrition, source: NutrientSource): Per100 {
+    const out: Per100 = {};
+    for (const [k, v] of Object.entries(raw) as [NutrientKey, number | null | undefined][]) {
+        if (v != null && Number.isFinite(v) && v >= 0) out[k] = { value: Math.round(v * 100) / 100, source };
+    }
+    return out;
+}
+
+/** OFF nutriments -> 100 g/ml değerleri. */
+function readOffNutriments(n: any): RawNutrition {
+    if (!n || typeof n !== "object") return {};
+    const kcal = nonNeg(n["energy-kcal_100g"]);
+    const kj = nonNeg(n["energy-kj_100g"]) ?? nonNeg(n["energy_100g"]);
+    const sodium = nonNeg(n["sodium_100g"]);
+    const salt = nonNeg(n["salt_100g"]);
+    return {
+        energyKcal: kcal ?? (kj != null ? kj / KJ_PER_KCAL : null),
+        fat: nonNeg(n["fat_100g"]),
+        satFat: nonNeg(n["saturated-fat_100g"]),
+        transFat: nonNeg(n["trans-fat_100g"]),
+        carbs: nonNeg(n["carbohydrates_100g"]),
+        sugar: nonNeg(n["sugars_100g"]),
+        fiber: nonNeg(n["fiber_100g"]),
+        protein: nonNeg(n["proteins_100g"]),
+        salt: salt ?? (sodium != null ? sodium * SALT_PER_SODIUM : null),
+    };
+}
+
+/** Yapay zekanın etiketten okuduğu tablo -> ham değerler (taban dönüştürülmeden). */
+function readAiTable(nf: any): RawNutrition {
+    if (!nf || typeof nf !== "object") return {};
+    const kcal = nonNeg(nf.energy_kcal);
+    const kj = nonNeg(nf.energy_kj);
+    const salt = nonNeg(nf.salt);
+    const sodiumMg = nonNeg(nf.sodium_mg ?? nf.sodium);
+    return {
+        energyKcal: kcal ?? (kj != null ? kj / KJ_PER_KCAL : null),
+        fat: nonNeg(nf.fat),
+        satFat: nonNeg(nf.saturated_fat),
+        transFat: nonNeg(nf.trans_fat),
+        carbs: nonNeg(nf.carbohydrates),
+        sugar: nonNeg(nf.sugar),
+        fiber: nonNeg(nf.fiber),
+        protein: nonNeg(nf.protein),
+        salt: salt ?? (sodiumMg != null ? (sodiumMg / 1000) * SALT_PER_SODIUM : null),
+    };
+}
+
+const hasAny = (r: RawNutrition) => Object.values(r).some((v) => v != null);
+
+function scale(r: RawNutrition, factor: number): RawNutrition {
+    const out: RawNutrition = {};
+    for (const [k, v] of Object.entries(r) as [NutrientKey, number | null][]) out[k] = v == null ? null : v * factor;
+    return out;
+}
+
+/** "30 g", "250ml", "1 bar (45 g)" -> gram/ml; bulunamazsa null. */
+export function parseServingGrams(label: unknown): number | null {
+    const s = str(label).toLowerCase().replace(",", ".");
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(g|gr|gram|grams|ml|mililitre|milliliter)\b/);
+    if (!m) return null;
+    const v = Number(m[1]);
+    return v > 0 && v < 5000 ? v : null;
+}
+
+function buildNutrition(ai: any, off: any, isBeverage: boolean, quality: QualityNote[]): NutritionFacts {
+    const basis: NutritionFacts["basis"] = isBeverage ? "per100ml" : "per100g";
+    const nf = ai?.nutrition_facts || {};
+    const servingLabel = str(nf.serving_size || off?.serving_size) || null;
+    const servingGrams = nonNeg(nf.serving_grams) ?? nonNeg(off?.serving_quantity) ?? parseServingGrams(servingLabel);
+
+    let measured: RawNutrition = {};
+    let measuredSource: NutrientSource = "label";
+    let servingUnresolved = false;
+    let inconsistent = false;
+
+    const offRaw = readOffNutriments(off?.nutriments);
+    if (hasAny(offRaw)) {
+        measured = offRaw;
+        measuredSource = "off";
+    } else if (nf.table_visible !== false) {
+        const table = readAiTable(nf);
+        if (hasAny(table)) {
+            const b = str(nf.basis);
+            if (b === "per_100g" || b === "per_100ml") measured = table;
+            else if (b === "per_serving") {
+                if (servingGrams) measured = scale(table, 100 / servingGrams);
+                else servingUnresolved = true;
+            } else {
+                // Taban okunamadı: değerler tahmin olarak kullanılır, ölçülmüş sayılmaz.
+                servingUnresolved = true;
+            }
+            if (servingUnresolved) quality.push("nutrition_serving_unknown");
+        }
+    }
+
+    if (hasAny(measured) && !nutritionConsistent(measured)) {
+        inconsistent = true;
+        quality.push("nutrition_inconsistent");
+    }
+
+    const per100: Per100 = {};
+    const estRaw = readAiTable(ai?.nutrition_estimate);
+    Object.assign(per100, toPer100(estRaw, "estimate"));
+    if (servingUnresolved && !hasAny(measured)) Object.assign(per100, toPer100(readAiTable(nf), "estimate"));
+    if (hasAny(measured)) Object.assign(per100, toPer100(measured, inconsistent ? "estimate" : measuredSource));
+
+    const measuredCount = Object.values(per100).filter((x) => x && x.source !== "estimate").length;
+    if (measuredCount === 0) quality.push(Object.keys(per100).length ? "nutrition_estimated" : "nutrition_missing");
+
+    return { basis, per100, servingGrams, servingLabel, servingUnresolved, inconsistent };
+}
+
+/* ───────────── Ürün türü ───────────── */
+function categoryFromOff(tags: unknown): ProductCategory | null {
+    const t = arr(tags).map((x) => String(x).toLowerCase());
+    if (!t.length) return null;
+    const has = (...keys: string[]) => keys.some((k) => t.includes(k));
+    if (has("en:waters", "en:spring-waters", "en:mineral-waters", "en:natural-mineral-waters")) return "water";
+    if (has("en:infant-formulas", "en:baby-milks")) return "infant_formula";
+    if (has("en:cheeses")) return "cheese";
+    if (has("en:fats", "en:vegetable-oils", "en:olive-oils", "en:butters", "en:margarines")) return "fat_oil";
+    if (has("en:nuts", "en:seeds", "en:nuts-and-their-products")) return "nuts_seeds";
+    if (has("en:beverages", "en:milks", "en:plant-based-milk-alternatives") && !has("en:alcoholic-beverages")) return "beverage";
+    if (has("en:beef", "en:pork", "en:lamb-meat", "en:veal-meat", "en:red-meats")) return "red_meat_product";
+    return null;
+}
+
+function nsGroupFor(cat: ProductCategory): NsGroup {
+    switch (cat) {
+        case "beverage": return "beverage";
+        case "water": return "water";
+        case "fat_oil":
+        case "nuts_seeds": return "fat_nut";
+        case "cheese": return "cheese";
+        case "red_meat_product": return "red_meat";
+        default: return "general";
+    }
+}
+
+/* ───────────── NOVA ───────────── */
+const COSMETIC_CATEGORIES = new Set(["sweetener", "colorant", "emulsifier", "flavor_enhancer"]);
+
+function computeNova(ai: any, off: any, ingredients: IngredientFact[], additives: string[], fullText: string): ProductFacts["nova"] {
+    const offNova = num(off?.nova_group);
+    if (offNova != null && offNova >= 1 && offNova <= 4) return { group: Math.round(offNova) as 1 | 2 | 3 | 4, source: "off" };
+    const markerTag = ingredients.some((i) => i.tags.some((t) => ["sweetener_artificial", "sweetener_polyol", "stevia", "flavoring", "colorant", "emulsifier", "maltodextrin", "modified_starch", "protein_isolate"].includes(t)));
+    const markerAdditive = additives.some((c) => COSMETIC_CATEGORIES.has(String(getAdditiveInfo(c)?.category)));
+    const ft = fold(fullText);
+    const markerText = UPF_MARKER_TERMS.some((t) => hasTerm(ft, t));
+    const aiNova = num(ai?.details?.processing?.nova_group);
+    const aiGroup = aiNova != null && aiNova >= 1 && aiNova <= 4 ? (Math.round(aiNova) as 1 | 2 | 3 | 4) : null;
+    if (markerTag || markerAdditive || markerText) return { group: 4, source: "markers" };
+    return aiGroup ? { group: aiGroup, source: "ai" } : { group: null, source: null };
+}
+
+/* ───────────── İçerikler ───────────── */
+function buildIngredients(ai: any): IngredientFact[] {
+    const list = arr(ai?.details?.ingredients);
+    return list.map((raw: any, index: number) => {
+        const name = str(raw?.display_name || raw?.name || raw?.text).trim();
+        const tech = str(raw?.technical_name || name).trim();
+        const aiTags = arr(raw?.tags).map(String).filter((t) => TAG_SET.has(t)) as IngredientTag[];
+        const dictTags = tagsFromText(tech, name);
+        const aiAllergens = allergenList(raw?.allergens);
+        const dictAllergens = allergensFromText(tech, name);
+        const origin = ORIGIN_SET.has(str(raw?.origin)) ? (str(raw.origin) as Origin) : "unknown";
+        const parentRaw = num(raw?.parent_index);
+        const parent = parentRaw != null && parentRaw >= 0 && parentRaw < list.length && parentRaw !== index ? parentRaw : null;
+        const tags = uniq([...aiTags, ...dictTags]);
+        if (tags.some((t) => ["added_sugar", "dried_fruit", "refined_grain", "whole_grain", "starch", "maltodextrin", "modified_starch", "fruit_juice"].includes(t)) && !tags.includes("carb_dense")) {
+            tags.push("carb_dense");
+        }
+        return {
+            name: name || tech,
+            tech,
+            tags,
+            allergens: uniq([...aiAllergens, ...dictAllergens]),
+            origin,
+            percent: nonNeg(raw?.percent),
+            parent,
+            classified: Array.isArray(raw?.allergens) && ORIGIN_SET.has(str(raw?.origin)) && str(raw?.origin) !== "unknown",
+        };
+    });
+}
+
+/* ───────────── Ana giriş ───────────── */
+export interface BuildFactsInput {
+    ai: any;
+    off?: any | null;
+    method: "camera" | "barcode" | "text";
+    /** Kullanıcının bölge kodu (ör. "TR"): OFF kaydı başka ülkeye aitse not düşmek için. */
+    region?: string | null;
+    now?: number;
+    /** Etiket okuyucunun ayrıca yakaladığı alerjen satırları ("içerebilir"...). */
+    extraStatements?: string[];
+}
+
+export function buildFacts({ ai, off, method, region, now, extraStatements }: BuildFactsInput): ProductFacts {
+    const quality: QualityNote[] = [];
+    const offFull = str(off?.ingredients).trim();
+    const aiFull = str(ai?.details?.ingredients_full_text).trim();
+    const fullText = (offFull || aiFull).slice(0, 4000);
+
+    const ingredients = buildIngredients(ai);
+    const aiComplete = ai?.details?.ingredients_complete;
+    const ingredientsComplete = ingredients.length > 0 && aiComplete !== false;
+    if (!ingredientsComplete) quality.push("ingredients_incomplete");
+    if (ingredients.length && ingredients.some((i) => !i.classified)) quality.push("ingredients_unclassified");
+
+    const aiCat = str(ai?.product?.category);
+    const category: ProductCategory = categoryFromOff(off?.categories_tags) ?? (CATEGORY_SET.has(aiCat) ? (aiCat as ProductCategory) : "general");
+    const nsGroup = nsGroupFor(category);
+    const isBeverage = nsGroup === "beverage" || nsGroup === "water";
+
+    const nutrition = buildNutrition(ai, off, isBeverage, quality);
+
+    const st = ai?.details?.allergen_statements || {};
+    const rawStatements = uniq([...arr<string>(st.raw).map(str), ...arr<string>(extraStatements).map(str)]).filter(Boolean);
+    // Beyanlar ayrıca kodla da aranır: yapay zeka beyan alanını boş bırakabilir (2026-11-19 simülatör denemesi).
+    // Kaynaklar: yapay zekanın beyan satırları, etiket okuyucunun satırları, tam içerik metni.
+    const parsed = parseStatements([...rawStatements, fullText, aiFull]);
+    const statements = {
+        contains: uniq([...allergenList(st.contains), ...allergensFromOffTags(off?.allergens_tags), ...parsed.contains]),
+        mayContain: uniq([...allergenList(st.may_contain), ...allergensFromOffTags(off?.traces_tags), ...parsed.mayContain]),
+        raw: rawStatements,
+    };
+
+    const additives = collectAdditives(ai?.details?.additives, off?.additives_tags, fullText);
+    const nova = computeNova(ai, off, ingredients, additives, fullText);
+
+    const offFv = nonNeg(off?.nutriments?.["fruits-vegetables-legumes-estimate-from-ingredients_100g"])
+        ?? nonNeg(off?.nutriments?.["fruits-vegetables-nuts-estimate-from-ingredients_100g"]);
+    const aiFv = nonNeg(ai?.fruit_veg_percent);
+    const fruitVegPercent = offFv != null ? { value: offFv, source: "off" as const } : aiFv != null ? { value: aiFv, source: "estimate" as const } : null;
+
+    // OFF kaydının eskiliği ve ülkesi
+    const lm = num(off?.last_modified_t);
+    if (lm != null) {
+        const ageYears = ((now ?? Date.now()) / 1000 - lm) / (365.25 * 24 * 3600);
+        if (ageYears > OFF_STALE_YEARS) quality.push("off_stale");
+    }
+    const countries = arr(off?.countries_tags).map((c) => String(c).toLowerCase());
+    if (region && countries.length && !countries.some((c) => regionNames(region).some((n) => c.endsWith(`:${n}`)))) quality.push("off_other_country");
+
+    const nameText = fold(`${str(ai?.product?.name)} ${str(off?.productName)} ${fullText}`);
+    const claims = {
+        lactoseFree: ["lactose free", "lactose-free", "laktozsuz", "sin lactosa"].some((t) => nameText.includes(fold(t))),
+        glutenFree: ["gluten free", "gluten-free", "glutensiz", "sin gluten"].some((t) => nameText.includes(fold(t))),
+        organic: ["organic", "organik", "ecológico", "ecologico", "biológico", " bio "].some((t) => ` ${nameText} `.includes(fold(t))),
+    };
+
+    const aiName = str(ai?.product?.name).trim();
+    const placeholder = /bilinmeyen|unknown|desconocido|isimsiz/i.test(aiName);
+    const name = (!aiName || placeholder) ? str(off?.productName).trim() || aiName : aiName;
+    const aiBrand = str(ai?.product?.brand).trim();
+    const brand = (!aiBrand || /belirsiz|unknown|desconocid/i.test(aiBrand)) ? str(off?.brand).trim() || aiBrand : aiBrand;
+
+    const offNs = str(off?.nutriscore_grade).toLowerCase();
+
+    return {
+        v: ENGINE_VERSION,
+        method,
+        category,
+        nsGroup,
+        name,
+        brand,
+        ingredients,
+        ingredientsComplete,
+        fullText,
+        statements,
+        nutrition,
+        additives,
+        nova,
+        fruitVegPercent,
+        offNutriscore: /^[a-e]$/.test(offNs) ? offNs : null,
+        claims,
+        quality: uniq(quality),
+    };
+}
+
+const REGION_NAMES: Record<string, string> = {
+    TR: "turkey", US: "united-states", GB: "united-kingdom", DE: "germany", FR: "france", ES: "spain",
+    IT: "italy", NL: "netherlands", BE: "belgium", MX: "mexico", AR: "argentina", CO: "colombia", CL: "chile",
+    AT: "austria", CH: "switzerland", PT: "portugal", PE: "peru",
+};
+/** OFF ülke etiketi adları (eski ve yeni yazım birlikte). */
+function regionNames(code: string): string[] {
+    const c = code.toUpperCase();
+    if (c === "TR") return ["turkey", "turkiye"];
+    return [REGION_NAMES[c] || code.toLowerCase()];
+}
+
+/* ───────────── Eski kayıtların geçişi ───────────── */
+/**
+ * Motor sürümü olmayan (3.6.0 ve öncesi) bir sonuç verisinden facts kurar.
+ * Eski kayıtta besin tabanı, alerjen beyanı ve içerik sınıflandırması yoktur: bunlar bilinmiyor sayılır.
+ */
+export function migrateLegacy(data: any): ProductFacts {
+    const quality: QualityNote[] = ["legacy"];
+    const details = data?.details || {};
+    const ingredients: IngredientFact[] = arr(details.ingredients).map((raw: any) => {
+        const name = str(raw?.display_name || raw?.text || raw?.id).trim();
+        const tech = str(raw?.technical_name || name).trim();
+        const tags = tagsFromText(tech, name);
+        return { name: name || tech, tech, tags, allergens: allergensFromText(tech, name), origin: "unknown", percent: null, parent: null, classified: false };
+    });
+    if (!ingredients.length) quality.push("ingredients_incomplete");
+    else quality.push("ingredients_unclassified");
+
+    const nf = data?.nutrition_facts || {};
+    const raw: RawNutrition = {
+        carbs: nonNeg(nf.carbohydrates),
+        sugar: nonNeg(data?.sugar_per_100g) ?? nonNeg(nf.sugar),
+        fiber: nonNeg(nf.fiber),
+        protein: nonNeg(nf.protein),
+        satFat: nonNeg(nf.saturated_fat),
+        transFat: nonNeg(nf.trans_fat),
+        salt: nonNeg(nf.sodium) != null ? (nonNeg(nf.sodium)! / 1000) * SALT_PER_SODIUM : null,
+    };
+    const per100 = toPer100(raw, "estimate");
+    quality.push(Object.keys(per100).length ? "nutrition_estimated" : "nutrition_missing");
+    const fullText = str(details.ingredients_full_text).slice(0, 4000);
+    const novaRaw = num(details?.processing?.nova_group);
+
+    return {
+        v: 0,
+        method: "legacy",
+        category: "general",
+        nsGroup: "general",
+        name: str(data?.product?.name),
+        brand: str(data?.product?.brand),
+        ingredients,
+        ingredientsComplete: false,
+        fullText,
+        statements: { contains: [], mayContain: [], raw: [] },
+        nutrition: {
+            basis: "per100g", per100, servingGrams: null, servingLabel: str(nf.serving_size) || null,
+            servingUnresolved: false, inconsistent: false,
+        },
+        additives: collectAdditives(details.additives, null, fullText),
+        nova: novaRaw != null && novaRaw >= 1 && novaRaw <= 4 ? { group: Math.round(novaRaw) as 1 | 2 | 3 | 4, source: "ai" } : { group: null, source: null },
+        fruitVegPercent: null,
+        offNutriscore: /^[a-e]$/.test(str(data?.product?.nutriscore_grade).toLowerCase()) ? str(data.product.nutriscore_grade).toLowerCase() : null,
+        claims: { lactoseFree: false, glutenFree: false, organic: false },
+        quality,
+        legacyScore: num(data?.scores?.safety?.value),
+    };
+}
+
+/** Sonuç verisinden facts: yeni kayıtta saklı olanı, eskisinde geçiş sonucunu döner. */
+export function factsOf(data: any): ProductFacts {
+    const f = data?.facts;
+    if (f && typeof f === "object" && typeof f.v === "number" && f.v >= 4 && Array.isArray(f.ingredients)) return f as ProductFacts;
+    return migrateLegacy(data);
+}

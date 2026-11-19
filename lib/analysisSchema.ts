@@ -1,11 +1,14 @@
 // Ürün analizi için yapılandırılmış çıktı şeması (Gemini responseJsonSchema).
 // lib/prompt.ts içindeki "OUTPUT FORMAT" ile birebir aynı alanlar. Prompt değişirse burası da değişir.
-// Şema modelin geçerli JSON üretmesini garanti eder; değer kuralları (eşikler, enum anlamları) prompt'ta kalır.
+// Motor 4 (2026-11-19): yapay zeka yalnız OKUR ve SINIFLANDIRIR. Puan, karar, rozet ve uygunluk metni
+// kodda üretilir (lib/engine). Bu yüzden scores, badges, keto_analysis ve nutritional_highlights kaldırıldı.
+import { INGREDIENT_TAGS, ORIGINS, PRODUCT_CATEGORIES } from "./engine/types";
 
 const str = { type: "string" };
 const num = { type: "number" };
 const bool = { type: "boolean" };
 const nullableNum = { type: ["number", "null"] };
+const nullableInt = { type: ["integer", "null"] };
 const nullableStr = { type: ["string", "null"] };
 
 const LAYER_TYPES = [
@@ -13,51 +16,46 @@ const LAYER_TYPES = [
     "dairy", "water", "cocoa", "protein", "fiber", "salt", "additives", "other",
 ];
 
-const BADGES = [
-    "EU_BANNED", "FDA_WARN", "NO_ADDITIVES", "HIGH_PROTEIN", "SUGAR_FREE", "WHOLE_GRAIN", "HIGH_FIBER",
-    "LOW_FAT", "LOW_SODIUM", "ORGANIC", "HIGH_SUGAR", "HIGH_SODIUM", "HIGH_FAT", "CONTAINS_ALLERGENS",
-    "VEGAN", "VEGETARIAN", "GLUTEN_FREE", "LACTOSE_FREE",
+export const ALLERGEN_ENUM = [
+    "GLUTEN", "CRUSTACEANS", "EGGS", "FISH", "PEANUTS", "SOYBEANS", "MILK", "TREE_NUTS", "CELERY", "MUSTARD",
+    "SESAME", "SULPHITES", "LUPIN", "MOLLUSCS", "CORN", "NIGHTSHADES", "COCONUT", "BANANA", "AVOCADO", "KIWI",
+    "LATEX_FRUITS", "NICKEL",
 ];
+
+const allergenArray = { type: "array", items: { type: "string", enum: ALLERGEN_ENUM } };
+
+const NUTRIENTS = {
+    energy_kcal: nullableNum,
+    energy_kj: nullableNum,
+    fat: nullableNum,
+    saturated_fat: nullableNum,
+    trans_fat: nullableNum,
+    carbohydrates: nullableNum,
+    sugar: nullableNum,
+    fiber: nullableNum,
+    protein: nullableNum,
+    salt: nullableNum,
+    sodium_mg: nullableNum,
+};
 
 export const ANALYSIS_SCHEMA = {
     type: "object",
     properties: {
         product: {
             type: "object",
-            properties: { name: str, brand: str, category: str, isFood: bool },
-            required: ["name", "brand", "category", "isFood"],
-        },
-        badges: { type: "array", items: { type: "string", enum: BADGES } },
-        scores: {
-            type: "object",
             properties: {
-                safety: {
-                    type: "object",
-                    properties: {
-                        value: num,
-                        level: { type: "string", enum: ["Hazardous", "Poor", "Average", "Good", "Excellent"] },
-                        color: { type: "string", enum: ["red", "orange", "yellow", "lightgreen", "green"] },
-                        breakdown: str,
-                    },
-                    required: ["value", "level", "color", "breakdown"],
-                },
-                compatibility: {
-                    type: "object",
-                    properties: {
-                        value: num,
-                        level: { type: "string", enum: ["Bad Match", "Risky", "Neutral", "Good Match", "Perfect"] },
-                        color: { type: "string", enum: ["red", "orange", "yellow", "lightgreen", "green"] },
-                        verdict: str,
-                    },
-                    required: ["value", "level", "color", "verdict"],
-                },
+                name: str,
+                brand: str,
+                category: { type: "string", enum: [...PRODUCT_CATEGORIES] },
+                isFood: bool,
             },
-            required: ["safety", "compatibility"],
+            required: ["name", "brand", "category", "isFood"],
         },
         details: {
             type: "object",
             properties: {
                 ingredients_full_text: str,
+                ingredients_complete: bool,
                 ingredients: {
                     type: "array",
                     items: {
@@ -65,10 +63,13 @@ export const ANALYSIS_SCHEMA = {
                         properties: {
                             display_name: str,
                             technical_name: str,
-                            isAllergen: bool,
-                            riskLevel: { type: "string", enum: ["High", "Medium", "Low", "Safe"] },
+                            origin: { type: "string", enum: [...ORIGINS] },
+                            allergens: allergenArray,
+                            tags: { type: "array", items: { type: "string", enum: [...INGREDIENT_TAGS] } },
+                            percent: nullableNum,
+                            parent_index: nullableInt,
                         },
-                        required: ["display_name", "technical_name", "isAllergen", "riskLevel"],
+                        required: ["display_name", "technical_name", "origin", "allergens", "tags", "percent", "parent_index"],
                     },
                 },
                 additives: {
@@ -89,41 +90,44 @@ export const ANALYSIS_SCHEMA = {
                     properties: { classification: str, nova_group: { type: "integer" }, description: str },
                     required: ["classification", "nova_group", "description"],
                 },
-                nutritional_highlights: {
+                allergen_statements: {
                     type: "object",
                     properties: {
-                        pros: { type: "array", items: str },
-                        cons: { type: "array", items: str },
+                        contains: allergenArray,
+                        may_contain: allergenArray,
+                        raw: { type: "array", items: str },
                     },
-                    required: ["pros", "cons"],
+                    required: ["contains", "may_contain", "raw"],
                 },
             },
-            required: ["ingredients_full_text", "ingredients", "additives", "processing", "nutritional_highlights"],
+            required: ["ingredients_full_text", "ingredients_complete", "ingredients", "additives", "processing", "allergen_statements"],
         },
         nutrition_facts: {
             type: "object",
             properties: {
-                data_available: bool,
+                table_visible: bool,
+                basis: { type: "string", enum: ["per_100g", "per_100ml", "per_serving", "unknown"] },
                 serving_size: nullableStr,
-                carbohydrates: nullableNum,
-                fiber: nullableNum,
-                sugar: nullableNum,
-                protein: nullableNum,
-                sodium: nullableNum,
-                saturated_fat: nullableNum,
-                trans_fat: nullableNum,
+                serving_grams: nullableNum,
+                ...NUTRIENTS,
             },
-            required: ["data_available"],
+            required: ["table_visible", "basis", "serving_size", "serving_grams", ...Object.keys(NUTRIENTS)],
         },
-        keto_analysis: {
+        nutrition_estimate: {
             type: "object",
             properties: {
-                is_keto_friendly: bool,
-                net_carb_estimate: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "UNKNOWN"] },
-                reasoning: str,
+                energy_kcal: nullableNum,
+                fat: nullableNum,
+                saturated_fat: nullableNum,
+                carbohydrates: nullableNum,
+                sugar: nullableNum,
+                fiber: nullableNum,
+                protein: nullableNum,
+                salt: nullableNum,
             },
-            required: ["is_keto_friendly", "net_carb_estimate", "reasoning"],
+            required: ["energy_kcal", "fat", "saturated_fat", "carbohydrates", "sugar", "fiber", "protein", "salt"],
         },
+        fruit_veg_percent: nullableNum,
         composition: {
             type: "array",
             items: {
@@ -138,7 +142,6 @@ export const ANALYSIS_SCHEMA = {
                 required: ["display_name", "type", "percent_min", "percent_max", "source"],
             },
         },
-        sugar_per_100g: nullableNum,
     },
-    required: ["product", "badges", "scores", "details", "nutrition_facts", "keto_analysis", "composition"],
+    required: ["product", "details", "nutrition_facts", "nutrition_estimate", "fruit_veg_percent", "composition"],
 };

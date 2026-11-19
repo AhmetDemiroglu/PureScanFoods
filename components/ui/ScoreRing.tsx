@@ -17,7 +17,8 @@ import { useTheme } from "../../context/ThemeContext";
 import { getScoreColor, getScoreGradient } from "../../lib/scoreLevel";
 
 interface ScoreRingProps {
-  score: number;
+  /** null: puan bilinmiyor. Halka gri iz olarak kalır, ortada "?" yazar. */
+  score: number | null;
   size?: number;
   strokeWidth?: number;
   label: string;
@@ -62,10 +63,11 @@ export default function ScoreRing({
 }: ScoreRingProps) {
   const { colors, isDark } = useTheme();
   const reduce = useReducedMotion();
-  const safe = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 0));
+  const unknown = typeof score !== "number" || !Number.isFinite(score);
+  const safe = unknown ? 0 : Math.max(0, Math.min(100, score as number));
 
-  const [gradStart, gradEnd] = getScoreGradient(safe);
-  const mainColor = getScoreColor(safe);
+  const [gradStart, gradEnd] = getScoreGradient(unknown ? null : safe);
+  const mainColor = getScoreColor(unknown ? null : safe);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const gradientId = `grad_${type}`;
@@ -150,9 +152,9 @@ export default function ScoreRing({
             maxFontSizeMultiplier={1.1}
             style={[styles.scoreNumber, { color: mainColor, fontSize: numberSize, lineHeight: Math.round(numberSize * 1.12) }]}
           >
-            {shown}
+            {unknown ? "?" : shown}
           </Text>
-          {showOutOf && (
+          {showOutOf && !unknown && (
             <Text style={[styles.outOf, { color: colors.gray[400] }]} maxFontSizeMultiplier={1.1}>
               /100
             </Text>

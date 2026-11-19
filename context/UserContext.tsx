@@ -184,7 +184,8 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
                 color: userProfile?.color || AVATAR_COLORS[0],
                 diet: (userProfile?.dietaryPreferences?.[0] as DietType) || null,
                 allergens: (userProfile?.allergens as AllergenType[]) || [],
-                lifeStage: 'ADULT' as LifeStageType,
+                // Ana kullanıcının yaşam evresi profilde saklanır (eskiden her zaman ADULT'tı).
+                lifeStage: ((userProfile as any)?.lifeStage as LifeStageType) || 'ADULT',
                 createdAt: userProfile?.createdAt
             };
 
@@ -274,6 +275,9 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
                 }
                 if (updates.allergens !== undefined) {
                     profileUpdates.allergens = updates.allergens;
+                }
+                if (updates.lifeStage !== undefined) {
+                    profileUpdates.lifeStage = updates.lifeStage || 'ADULT';
                 }
                 if (updates.name) profileUpdates.displayName = updates.name;
                 if (updates.avatarIcon) profileUpdates.avatarIcon = updates.avatarIcon;

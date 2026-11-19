@@ -13,7 +13,8 @@ Find the INGREDIENT LIST on the image. Return each ingredient as a separate item
 Keep sub-ingredients inside the item with parentheses, and keep percentages and E-numbers. Do not translate, summarize or skip any ingredient, including minor ones and additives.
 List allergen warnings ("may contain", "içerebilir") as items in "allergen_notes".
 If the image is not a food package or the ingredient list is not legible, set "legible" to false and return empty arrays.
-If a nutrition table is visible, return its per-100 g values as short "name: value" items in "nutrition"; otherwise an empty array.`;
+If a nutrition table is visible, return every row with its unit as short "name: value unit" items in "nutrition" (e.g. "Carbohydrate: 63 g", "Salt: 0.1 g", "Energy: 1255 kJ / 300 kcal"); otherwise an empty array. Never write a value that is not printed.
+In "nutrition_basis" write how the table is printed: per_100g, per_100ml, per_serving or unknown. If both 100 g and serving columns exist, return the 100 g column and per_100g. In "serving_size" write the printed serving text ("" if none).`;
 
 const LABEL_SCHEMA = {
     type: "object",
@@ -25,12 +26,14 @@ const LABEL_SCHEMA = {
         ingredients: { type: "array", items: { type: "string" } },
         allergen_notes: { type: "array", items: { type: "string" } },
         nutrition: { type: "array", items: { type: "string" } },
+        nutrition_basis: { type: "string", enum: ["per_100g", "per_100ml", "per_serving", "unknown"] },
+        serving_size: { type: "string" },
     },
-    required: ["isFood", "legible", "product_name", "brand", "ingredients", "allergen_notes", "nutrition"],
+    required: ["isFood", "legible", "product_name", "brand", "ingredients", "allergen_notes", "nutrition", "nutrition_basis", "serving_size"],
 };
 
 export type LabelReadResult =
-    | { status: "ok"; productName: string; brand: string; ingredients: string[]; allergenNotes: string[]; nutrition: string[] }
+    | { status: "ok"; productName: string; brand: string; ingredients: string[]; allergenNotes: string[]; nutrition: string[]; nutritionBasis: string; servingSize: string }
     | { status: "notFood" }
     | { status: "failed"; reason: string };
 
@@ -68,6 +71,8 @@ export const readIngredientLabel = async (base64Image: string): Promise<LabelRea
             ingredients,
             allergenNotes: Array.isArray(data.allergen_notes) ? data.allergen_notes.map(String) : [],
             nutrition: Array.isArray(data.nutrition) ? data.nutrition.map(String) : [],
+            nutritionBasis: typeof data.nutrition_basis === "string" ? data.nutrition_basis : "unknown",
+            servingSize: typeof data.serving_size === "string" ? data.serving_size.trim() : "",
         };
     } catch (error: any) {
         return { status: "failed", reason: error?.message || "error" };
@@ -82,6 +87,11 @@ export const labelToAnalysisInput = (label: Extract<LabelReadResult, { status: "
     }
     text += `Analyze this ingredient list (read item by item from the package photo):\n"${label.ingredients.join(", ")}"`;
     if (label.allergenNotes.length) text += `\nAllergen notes on the package: ${label.allergenNotes.join("; ")}`;
-    if (label.nutrition.length) text += `\n\nNutrition table from the package (per 100 g): ${label.nutrition.join("; ")}`;
+    if (label.nutrition.length) {
+        // Taban etiketten okunduğu gibi aktarılır: "100 g başına" varsayımı yapılmaz.
+        text += `\n\nNutrition table from the package (basis as printed: ${label.nutritionBasis}${label.servingSize ? `, serving: ${label.servingSize}` : ""}): ${label.nutrition.join("; ")}`;
+    } else {
+        text += `\n\nNo nutrition table was visible on the photo.`;
+    }
     return text;
 };

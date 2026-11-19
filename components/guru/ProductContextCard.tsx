@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AppColors } from "../../constants/colors";
 import { ActiveProduct } from "../../context/GuruContext";
 import { useTheme } from "../../context/ThemeContext";
-import { getScoreColor } from "../../lib/scoreLevel";
+import { getScoreColor, formatScore } from "../../lib/scoreLevel";
 
 interface ProductContextCardProps {
   product: ActiveProduct;
@@ -35,7 +35,7 @@ export const ProductContextCard = ({ product, onClose }: ProductContextCardProps
 
       <View style={styles.contentRow}>
         <View style={[styles.scoreBadge, { backgroundColor: scoreColor }]}>
-          <Text style={styles.scoreText}>{product.score}</Text>
+          <Text style={styles.scoreText}>{formatScore(product.score)}</Text>
         </View>
 
         <View style={styles.metaWrap}>

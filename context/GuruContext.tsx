@@ -19,7 +19,9 @@ export interface ActiveProduct {
     id: string;
     name: string;
     brand: string;
-    score: number;
+    /** Ürün puanı; bilinmiyorsa null. */
+    score: number | null;
+    /** Ana profilin kararı (motorun başlığı); profil yoksa boş. */
     verdict: string;
     ingredients?: string[];
     imageUrl?: string;
@@ -40,6 +42,7 @@ interface GuruContextType {
         name: string;
         diet?: string | null;
         allergens?: string[];
+        lifeStage?: string | null;
     }>;
     sendMessage: (text: string) => Promise<GuruSendResult>;
     retryMessage: (messageId: string) => Promise<GuruSendResult>;
@@ -205,7 +208,8 @@ export const GuruProvider = ({ children }: { children: React.ReactNode }) => {
         id: m.id,
         name: m.name,
         diet: m.diet || null,
-        allergens: (m.allergens || []).map((a: any) => String(a))
+        allergens: (m.allergens || []).map((a: any) => String(a)),
+        lifeStage: m.lifeStage || null,
     }));
 
     return (

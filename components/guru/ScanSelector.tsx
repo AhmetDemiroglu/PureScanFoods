@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next";
 import { AppColors } from "../../constants/colors";
 import { ScanResult } from "../../lib/firestore";
 import { useTheme } from "../../context/ThemeContext";
-import { getScoreColor } from "../../lib/scoreLevel";
+import { getScoreColor, formatScore } from "../../lib/scoreLevel";
+import { scanSummary } from "../../lib/scanHistory";
+import { useUser } from "../../context/UserContext";
 
 interface ScanSelectorProps {
   scans: ScanResult[];
@@ -15,8 +17,9 @@ interface ScanSelectorProps {
 }
 
 export const ScanSelector = ({ scans, onSelect, isLoading }: ScanSelectorProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors, isDark } = useTheme();
+  const { profilesData } = useUser();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   if (isLoading || scans.length === 0) return null;
@@ -28,14 +31,15 @@ export const ScanSelector = ({ scans, onSelect, isLoading }: ScanSelectorProps) 
       <Text upper style={styles.title}>{t("guru.recentScans", { defaultValue: "Son Taramalar" })}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {scans.map((scan) => {
-          const scoreColor = getScoreColor(scan.score);
+          const score = scanSummary(scan, profilesData["main_user"], t, i18n.language).score;
+          const scoreColor = getScoreColor(score);
           const displayName = getDisplayName(scan);
 
           return (
             <Pressable key={scan.id} style={styles.card} onPress={() => onSelect(scan)}>
               <Image source={scan.imageUrl ? { uri: scan.imageUrl } : require("../../assets/placeholder.png")} style={styles.image} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={scan.id} />
               <View style={[styles.scoreChip, { backgroundColor: scoreColor }]}>
-                <Text style={styles.scoreText}>{scan.score}</Text>
+                <Text style={styles.scoreText}>{formatScore(score)}</Text>
               </View>
               <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
             </Pressable>

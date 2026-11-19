@@ -11,7 +11,7 @@ import { useTheme } from "../context/ThemeContext";
 import { TempStore } from "../lib/tempStore";
 import { enrichAdditives } from "../lib/additiveEnrichment";
 import { getScoreColor } from "../lib/scoreLevel";
-import { readNovaGroup } from "../lib/auditAnalysis";
+import { factsOf, computeProductScore } from "../lib/engine";
 import { getNovaInfo } from "../constants/additives";
 
 const num = (v: any): number | null =>
@@ -29,19 +29,25 @@ export default function CompareScreen() {
 
   const pair = TempStore.getComparison();
 
+  // Sonuç ekranıyla aynı motor: puan ve besin değerleri doğrulanmış facts'ten (100 g / 100 ml).
+  // Tahmini besin değeri karşılaştırmaya girmez: yalnız ölçülmüş değer gösterilir.
   const extract = (side: any) => {
     const d = side?.data || {};
+    const f = factsOf(d);
+    const per = f.nutrition.per100;
+    const measured = (k: keyof typeof per) => (per[k] && per[k]!.source !== "estimate" ? per[k]!.value : null);
+    const salt = measured("salt");
     return {
       name: d.product?.name || t("results.unknownProduct"),
       brand: d.product?.brand || t("results.unknownBrand"),
       image: side?.image || "",
-      safety: num(d.scores?.safety?.value),
+      safety: num(computeProductScore(f).score),
       nova: d.details?.processing?.classification || "-",
-      novaGroup: readNovaGroup(d),
+      novaGroup: f.nova.group,
       additives: enrichAdditives(d.details?.additives || [], d.details?.ingredients_full_text || "", lang),
-      sugar: num(d.nutrition_facts?.sugar),
-      sodium: num(d.nutrition_facts?.sodium),
-      satfat: num(d.nutrition_facts?.saturated_fat),
+      sugar: measured("sugar"),
+      sodium: salt != null ? Math.round((salt / 2.5) * 1000) : null,
+      satfat: measured("satFat"),
     };
   };
 
@@ -136,7 +142,7 @@ export default function CompareScreen() {
       <Text style={styles.headBrand} numberOfLines={1}>{P.brand}</Text>
       <Text style={styles.headName} numberOfLines={2}>{P.name}</Text>
       <View style={[styles.headScore, { backgroundColor: P.safety !== null ? getScoreColor(P.safety) : colors.gray[400] }]}>
-        <Text style={styles.headScoreText}>{P.safety !== null ? P.safety : "-"}</Text>
+        <Text style={styles.headScoreText}>{P.safety !== null ? P.safety : "?"}</Text>
       </View>
     </View>
   );

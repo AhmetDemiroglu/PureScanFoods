@@ -10,6 +10,8 @@ interface Props {
     layers: RenderLayer[];
     spoons: number;
     sugarEstimated: boolean;
+    /** Bütün katmanlar içerik sırasından tahmin: paylaşılan görselde de tahmin rozeti çıkar. */
+    fullyEstimated?: boolean;
     aiUrl: string | null;
     productName?: string;
     width: number;
@@ -24,7 +26,7 @@ const C = {
     border: "#ECE6DC",
 };
 
-export default function ShareCard({ layers, spoons, sugarEstimated, aiUrl, productName, width }: Props) {
+export default function ShareCard({ layers, spoons, sugarEstimated, fullyEstimated = false, aiUrl, productName, width }: Props) {
     const { t } = useTranslation();
     const inner = width - 36;
     const showPhoto = !!aiUrl;
@@ -77,12 +79,19 @@ export default function ShareCard({ layers, spoons, sugarEstimated, aiUrl, produ
                         layers={layers}
                         spoons={spoons}
                         sugarEstimated={sugarEstimated}
-                        fullyEstimated={false}
+                        fullyEstimated={fullyEstimated}
                         width={inner}
                         forceLight
                     />
                 </View>
             )}
+
+            {/* Oranlar tahminse paylaşılan görselde de söylenir: tahmin ölçülmüş veri gibi görünmesin. */}
+            <Text style={styles.legendRange}>
+                {fullyEstimated
+                    ? t("consumption.fully_estimated", { defaultValue: "Tahmini görselleştirme (içindekiler sırasından)" })
+                    : t("consumption.estimated_note", { defaultValue: "Oranlar mevcut verilerden tahminidir" })}
+            </Text>
 
             {/* Footer */}
             <View style={styles.footer}>

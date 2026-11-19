@@ -378,7 +378,7 @@
                 "medium_risk_summary": "Algunos ingredientes podrían causar sensibilidad, por favor revisa los detalles.",
                 "gluten_ambiguous": "Ambigüedad de gluten (Maltodextrina etc).",
                 "no_profile_title": "SIN PERFIL",
-                "no_profile_summary": "No se puede realizar el análisis de compatibilidad porque no se han definido dietas ni alérgenos. Mostrando solo puntuación general de seguridad.",
+                "no_profile_summary": "No has definido dieta, alérgenos ni etapa de vida, así que no se pudo analizar la compatibilidad. Solo se muestra la puntuación del producto.",
                 "keto_advice_strict": "CRÍTICO: Esta cantidad pone en riesgo el estado de Cetosis.",
                 "keto_advice_moderate": "ADVERTENCIA: Cubre una parte significativa de tu límite diario.",
                 "lowcarb_advice_high": "ALTO: Cantidad riesgosa para dieta Baja en Carbohidratos.",
@@ -515,7 +515,7 @@
         },
         "ask_guru": "Pregúntale al Gurú",
         "ring": {
-            "safety": "Seguridad",
+            "safety": "Puntuación",
             "compat": "Compatibilidad"
         },
         "actions": {
@@ -722,7 +722,8 @@
         "generic": "Ocurrió un error, por favor intenta de nuevo.",
         "barcodeProcessing": "Ocurrió un error al procesar el código.",
         "imageLoad": "Ocurrió un error al cargar la imagen.",
-        "analysisFailed": "No se pudieron procesar los datos del análisis."
+        "analysisFailed": "No se pudieron procesar los datos del análisis.",
+        "network": "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo."
     },
     "limits": {
         "weekly_title": "Límite Semanal Alcanzado",
@@ -1013,6 +1014,116 @@
     "header": {
         "plan": {
             "free": "Gratis"
+        }
+    },
+    "engine": {
+        "rule": {
+            "carb_measured": "100 {{unit}} tienen {{net}} g de carbohidratos netos: el {{pct}}% de tu objetivo diario de {{budget}} g.",
+            "carb_estimated_high": "Sin tabla nutricional. Se estiman unos {{net}} g de carbohidratos netos por 100 {{unit}}: probablemente no apto para {{diet}}.",
+            "carb_estimated_low": "Sin tabla nutricional. Se estima bajo en carbohidratos, pero no es seguro sin valores medidos.",
+            "carb_ingredients": "Sin tabla nutricional. Contiene {{items}}, por lo que los carbohidratos probablemente son altos (estimado por el orden de ingredientes).",
+            "carb_unknown": "No se pudo leer la tabla nutricional, los carbohidratos son desconocidos.",
+            "dukan_caution": "{{items}} puede chocar con las fases proteicas de Dukan.",
+            "dukan_fat": "100 {{unit}} tienen {{fat}} g de grasa: Dukan pide poca grasa.",
+            "dukan_ok": "Bajo en carbohidratos y grasa.",
+            "sugar_added": "Contiene azúcar añadido: {{items}}.",
+            "sugar_measured_free": "100 {{unit}} tienen {{sugar}} g de azúcar: por debajo del límite sin azúcar (0,5 g).",
+            "sugar_measured_high": "Sin azúcar añadido, pero 100 {{unit}} tienen {{sugar}} g de azúcar natural.",
+            "sugar_ok_ingredients": "Sin azúcar añadido en los ingredientes.",
+            "sugar_dried_fruit": "Sin azúcar añadido, pero {{items}} es rico en azúcar natural. El azúcar no se midió.",
+            "sugar_unknown": "No se pudo leer toda la lista de ingredientes, el azúcar añadido no es seguro.",
+            "salt_low": "100 {{unit}} tienen {{salt}} g de sal: dentro del límite bajo en sal.",
+            "salt_high": "100 {{unit}} tienen {{salt}} g de sal: supera el límite alto ({{limit}} g).",
+            "salt_mid": "100 {{unit}} tienen {{salt}} g de sal: nivel medio.",
+            "salt_ingredients": "Contiene una fuente de sal ({{items}}), cantidad no medida.",
+            "salt_estimated_high": "Sin tabla nutricional. Se estima alto en sal.",
+            "salt_unknown": "No se pudo leer la tabla nutricional, la sal es desconocida.",
+            "excl_violated": "No apto para {{diet}}: contiene {{items}}.",
+            "excl_caution": "{{items}}: origen dudoso, revisa la etiqueta o consulta al fabricante para {{diet}}.",
+            "excl_ok": "Nada en los ingredientes contradice {{diet}}.",
+            "excl_ok_cert": "No se encontró ningún ingrediente restringido. La certificación no se puede verificar en la etiqueta.",
+            "excl_unknown": "No se pudo leer toda la lista de ingredientes o no se identificó el origen de algunos.",
+            "kosher_mix": "Contiene carne y lácteos juntos.",
+            "lactose_claim": "El producto está etiquetado sin lactosa.",
+            "lactose_violated": "Contiene lactosa: {{items}}.",
+            "lactose_caution": "{{items}} puede contener un poco de lactosa.",
+            "med_caution": "{{items}}: conviene limitarlo en una dieta mediterránea.",
+            "med_satfat": "100 {{unit}} tienen {{satFat}} g de grasa saturada: alto.",
+            "med_upf": "Producto ultraprocesado (NOVA 4): conviene limitarlo en una dieta mediterránea.",
+            "med_ok": "Nada contradice una dieta de tipo mediterráneo.",
+            "raw_violated": "{{items}}: cocinado o tratado con calor.",
+            "raw_caution": "Producto procesado: no se puede verificar en la etiqueta si es apto para crudiveganismo.",
+            "raw_unknown": "La etiqueta no indica si recibió tratamiento térmico.",
+            "fodmap_caution": "{{items}} puede ser alto en FODMAP. La tolerancia depende de la cantidad.",
+            "fodmap_ok": "No se encontró ningún ingrediente alto en FODMAP conocido.",
+            "allergen_violated": "Contiene {{allergen}}: {{items}}.",
+            "allergen_statement": "La etiqueta declara {{allergen}}.",
+            "allergen_trace": "La etiqueta indica que puede contener trazas de {{allergen}}.",
+            "allergen_gluten_ambiguous": "{{items}} puede proceder de un cereal con gluten.",
+            "allergen_ok": "No se encontró {{allergen}} en los ingredientes ni en la declaración de alérgenos.",
+            "allergen_ok_non_eu": "No se encontró {{allergen}} en los ingredientes. Declarar este alérgeno no es obligatorio.",
+            "allergen_unknown": "No se pudo leer toda la lista de ingredientes: no se puede descartar {{allergen}}.",
+            "life_infant_only_milk": "Los bebés de 0-6 meses solo deben tomar leche materna o fórmula infantil.",
+            "life_formula": "Clasificado como fórmula infantil.",
+            "life_honey_infant": "{{items}}: la miel supone riesgo de botulismo antes del año.",
+            "life_alcohol": "{{items}}: contiene alcohol.",
+            "life_caffeine": "{{items}}: contiene cafeína.",
+            "life_energy_drink": "{{items}}: las bebidas energéticas no se recomiendan a esta edad.",
+            "life_raw": "{{items}}: los productos crudos o sin pasteurizar suponen riesgo de infección.",
+            "life_whole_nut": "{{items}}: riesgo de atragantamiento.",
+            "life_mercury": "{{items}}: pescado con alto contenido de mercurio.",
+            "life_added_sugar_child": "{{items}}: no se recomienda azúcar añadido en niños pequeños.",
+            "life_salt_child": "{{items}}: no se recomienda añadir sal antes del año.",
+            "life_sweetener_child": "{{items}}: no se recomiendan edulcorantes en niños pequeños.",
+            "life_processed_meat": "{{items}}: carne procesada.",
+            "life_liver": "{{items}}: los productos de hígado deben limitarse en el embarazo por su alta vitamina A.",
+            "life_soft_cheese": "{{items}}: los quesos blandos y de moho suponen riesgo de listeria.",
+            "life_southampton": "{{items}}: colorante que en la UE debe llevar la advertencia \"puede tener efectos negativos sobre la actividad y la atención de los niños\".",
+            "life_high_sugar": "100 {{unit}} tienen {{sugar}} g de azúcar: alto.",
+            "life_high_salt": "100 {{unit}} tienen {{salt}} g de sal: alto.",
+            "life_ok": "No se encontró ningún ingrediente preocupante para esta etapa.",
+            "life_unknown": "No se pudo leer toda la lista de ingredientes, no se verificaron las reglas de la etapa."
+        },
+        "summary": {
+            "satisfied": "Se cumplen todas las condiciones de tu perfil.",
+            "more": "{{count}} hallazgo(s) más."
+        },
+        "family": {
+            "violated": "No apto para {{count}} en tu familia: {{names}}",
+            "caution": "Precaución para {{count}} en tu familia: {{names}}"
+        },
+        "hl": {
+            "high_sugar": "Alto en azúcar: {{v}} g por 100 {{unit}}.",
+            "high_salt": "Alto en sal: {{v}} g por 100 {{unit}}.",
+            "high_satfat": "Alto en grasa saturada: {{v}} g por 100 {{unit}}.",
+            "upf": "Producto ultraprocesado (NOVA 4).",
+            "hazardous": "Aditivo con preocupación regulatoria documentada: {{items}}.",
+            "trans": "Contiene grasa parcialmente hidrogenada o grasa trans.",
+            "sweetener": "Contiene edulcorante artificial: {{items}}.",
+            "high_fiber": "Fuente de fibra: {{v}} g por 100 {{unit}}.",
+            "high_protein": "Rico en proteínas.",
+            "low_sugar": "Bajo en azúcar: {{v}} g por 100 {{unit}}.",
+            "low_salt": "Bajo en sal: {{v}} g por 100 {{unit}}.",
+            "no_additives": "Sin aditivos.",
+            "whole_grain": "El ingrediente principal es integral.",
+            "fruit_veg": "Frutas, verduras y legumbres aproximadamente {{v}}%.",
+            "estimated": "No se pudo leer la tabla nutricional: la puntuación usa valores estimados.",
+            "no_nutrition": "No se pudo leer la tabla nutricional: no se pudo calcular la calidad nutricional."
+        },
+        "chip": {
+            "satisfied": "APTO",
+            "caution": "PRECAUCIÓN",
+            "violated": "NO APTO",
+            "unknown": "DESCONOCIDO"
+        },
+        "note": {
+            "estimated": "Estimado",
+            "legacy": "Calculado con el método anterior. Vuelve a escanear para un resultado actual.",
+            "off_stale": "Este registro no se actualiza desde hace años. Compáralo con el envase.",
+            "off_other_country": "Este registro puede corresponder al producto de otro país. Compáralo con el envase.",
+            "nutrition_serving_unknown": "La tabla nutricional es por porción y no se pudo leer el tamaño de la porción.",
+            "nutrition_inconsistent": "Los valores nutricionales son incoherentes y se usaron como estimación.",
+            "per_100": "por 100 {{unit}}"
         }
     }
 }

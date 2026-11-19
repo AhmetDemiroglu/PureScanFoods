@@ -5,6 +5,8 @@ import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-re
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getScanHistoryFromDB } from '../../lib/firestore';
+import { scanSummary } from '../../lib/scanHistory';
+import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -34,6 +36,7 @@ import PageHeader from "../../components/ui/PageHeader";
 
 export default function GuruScreen() {
     const { t, i18n } = useTranslation();
+    const { profilesData } = useUser();
     const { colors, isDark } = useTheme();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const router = useRouter();
@@ -157,14 +160,17 @@ export default function GuruScreen() {
         }
     };
 
+    // Geçmişten seçilen ürün de sonuç ekranıyla aynı motordan ve güncel profilden özetlenir.
     const handleSelectProduct = (scan: any) => {
+        const summary = scanSummary(scan, profilesData["main_user"], t, i18n.language);
         setActiveProduct({
             id: scan.id,
             name: scan.productName,
             brand: scan.brand,
-            score: scan.score,
-            verdict: scan.verdict,
-            ingredients: []
+            score: summary.score,
+            verdict: summary.verdict ?? "",
+            ingredients: summary.ingredients,
+            analysisSummary: summary.assistant,
         });
     };
 

@@ -26,8 +26,10 @@ import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/pro
 import { endpointFor, extractText, jsonConfig } from "../../lib/aiModels";
 import { ANALYSIS_SCHEMA } from "../../lib/analysisSchema";
 import { readIngredientLabel, labelToAnalysisInput } from "../../lib/labelReader";
-import { auditAnalysis } from "../../lib/auditAnalysis";
-import { getIngredientsByBarcode } from "../../lib/openFoodFacts";
+import { getIngredientsByBarcode, offPromptContext, type FoodProduct } from "../../lib/openFoodFacts";
+import { buildFacts, buildDecision, legacyFields, ENGINE_VERSION } from "../../lib/engine";
+import { prepareDetails } from "../../lib/engine/display";
+import * as Localization from "expo-localization";
 import { useIsFocused } from "@react-navigation/native";
 import { useTour, useTourTarget } from "../../components/tour/TourContext";
 import { HOME_TOUR } from "../../components/tour/tours";
@@ -254,7 +256,6 @@ export default function ScanScreen() {
   const [errorDescription, setErrorDescription] = useState("");
   const params = useLocalSearchParams();
 
-  const { getActiveData } = useUser();
 
   const checkLimit = () => {
     if (!isPremium && usageStats.scanCount >= usageStats.scanLimit) {
@@ -285,23 +286,21 @@ export default function ScanScreen() {
     setIsScanning(true);
     try {
       setProcessingStage(1);
-      const productData = await getIngredientsByBarcode(barcodeInput);
+      const productData = await getIngredientsByBarcode(barcodeInput, i18n.language);
 
       if (!productData.found) {
-        setShowNotFoundModal(true);
         setIsScanning(false);
+        if (productData.error === "network") {
+          openErrorModal(t("errors.generic", { defaultValue: "Bir hata oluştu, lütfen tekrar deneyin." }), t("errors.network", { defaultValue: "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin." }));
+        } else if (productData.error === "invalid_barcode") {
+          openErrorModal(t("common.tryAgain", { defaultValue: "Tekrar Deneyin" }), t("scan.enterValidBarcode"));
+        } else {
+          setShowNotFoundModal(true);
+        }
         return;
       }
 
-      const currentLang = i18n.language;
-      const profileData = getActiveData();
-
-      const promptProfile = {
-        allergens: profileData.allergens,
-        dietaryPreferences: profileData.diet ? [profileData.diet] : []
-      };
-
-      const systemPrompt = generateBarcodeDataPrompt(currentLang, promptProfile, productData);
+      const systemPrompt = generateBarcodeDataPrompt(i18n.language, null, offPromptContext(productData));
 
       setProcessingStage(2);
       const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]));
@@ -330,24 +329,20 @@ export default function ScanScreen() {
 
     try {
       setProcessingStage(1);
-      const productData = await getIngredientsByBarcode(data);
+      const productData = await getIngredientsByBarcode(data, i18n.language);
 
       if (!productData.found) {
-        setShowNotFoundModal(true);
         setIsScanning(false);
         scanLockRef.current = false;
+        if (productData.error === "network") {
+          openErrorModal(t("errors.generic", { defaultValue: "Bir hata oluştu, lütfen tekrar deneyin." }), t("errors.network", { defaultValue: "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin." }));
+        } else {
+          setShowNotFoundModal(true);
+        }
         return;
       }
 
-      const currentLang = i18n.language;
-      const profileData = getActiveData();
-
-      const promptProfile = {
-        allergens: profileData.allergens,
-        dietaryPreferences: profileData.diet ? [profileData.diet] : []
-      };
-
-      const systemPrompt = generateBarcodeDataPrompt(currentLang, promptProfile, productData);
+      const systemPrompt = generateBarcodeDataPrompt(i18n.language, null, offPromptContext(productData));
 
       setProcessingStage(2);
       const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]));
@@ -379,21 +374,15 @@ export default function ScanScreen() {
     setProcessingMode("text");
     setIsScanning(true);
     try {
-      const currentLang = i18n.language;
-      const profileData = getActiveData();
-
-      const promptProfile = {
-        allergens: profileData.allergens,
-        dietaryPreferences: profileData.diet ? [profileData.diet] : []
-      };
-
-      const basePrompt = generateAnalysisPrompt(currentLang, promptProfile);
+      // Prompt'ta profil yok: uyum kararı kodda, güncel profille verilir.
+      const basePrompt = generateAnalysisPrompt(i18n.language);
       const combinedPrompt = `${basePrompt}\n\nAnalyze this ingredient list text:\n"${textInput}"`;
 
       setProcessingStage(1);
       const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: combinedPrompt }]));
 
-      processGeminiResult(apiResult, null, undefined);
+      // Kullanıcının yazdığı metin de beyan kaynağıdır ("eser miktarda ... içerebilir" gibi).
+      processGeminiResult(apiResult, null, undefined, { labelAllergenNotes: [textInput] });
 
     } catch (error) {
       console.error("Text Analyze Error:", error);
@@ -405,7 +394,12 @@ export default function ScanScreen() {
     }
   };
 
-  const processGeminiResult = (apiResult: any, imageUri?: string | null, offData?: any) => {
+  const processGeminiResult = (
+    apiResult: any,
+    imageUri?: string | null,
+    offData?: FoodProduct,
+    extra?: { labelAllergenNotes?: string[] }
+  ) => {
     setProcessingStage(3);
     try {
       const parsedData = parseAnalysisJson(apiResult);
@@ -416,45 +410,44 @@ export default function ScanScreen() {
         return;
       }
 
-      if (offData) {
-        if (parsedData.product) {
-          parsedData.product.nutriscore_grade = offData.nutriscore_grade;
-          parsedData.product.nutriscore_score = offData.nutriscore_score;
-          parsedData.product.nutrient_levels = offData.nutrient_levels;
-
-          if (!parsedData.product.name || parsedData.product.name === "Bilinmeyen Ürün") {
-            parsedData.product.name = offData.productName;
-          }
-          if (!parsedData.product.brand || parsedData.product.brand === "Belirsiz Marka") {
-            parsedData.product.brand = offData.brand;
-          }
-        }
-      }
-
-      // Tam (verbatim) içindekiler metnini sakla: barkodda OFF metni öncelikli,
-      // kamera/metinde AI'ın verbatim transkripsiyonu. ~4KB ile sınırla (miniData boyutu).
-      if (parsedData.details) {
-        const offText = offData?.ingredients ? String(offData.ingredients).trim() : "";
-        const aiText = parsedData.details.ingredients_full_text
-          ? String(parsedData.details.ingredients_full_text).trim() : "";
-        parsedData.details.ingredients_full_text = (offText || aiText).slice(0, 4000);
-        parsedData.details.ingredients_source = offText
-          ? "openfoodfacts" : (activeTab === "text" ? "text" : "pack");
-      }
-
-      // Denetçi (son kontrol): AI çıktısını NOVA floor + güvenlik puanı bandı ile
-      // tutarlılık açısından denetle. AI karar verir, kod yalnızca net hataları düzeltir.
-      const auditLang = i18n.language?.startsWith("tr") ? "tr" : i18n.language?.startsWith("es") ? "es" : "en";
-      // Barkodda OFF'un kesin besin değerleri, katkı kodları ve NOVA'sı puanın girdisi olur.
-      const audited = auditAnalysis(parsedData, auditLang, offData ? {
-        additiveTags: offData.additives_tags,
-        nutriments: offData.nutriments,
-        novaGroup: offData.nova_group,
-      } : undefined);
-
-      TempStore.setResult(audited, imageUri || "", {
-        source: offData ? "barcode" : (activeTab === "text" ? "text" : "camera")
+      // Motor 4: yapay zekanın okuduğu veri + OFF kaydı -> doğrulanmış ProductFacts.
+      // Puan, uyum, rozet ve metinler sonuç ekranında bu facts'ten ve güncel profilden üretilir.
+      const method = offData ? "barcode" : (activeTab === "text" ? "text" : "camera");
+      const lang = i18n.language?.startsWith("tr") ? "tr" : i18n.language?.startsWith("es") ? "es" : "en";
+      let region: string | null = null;
+      try {
+        region = Localization.getLocales?.()?.[0]?.regionCode ?? null;
+      } catch {}
+      const facts = buildFacts({
+        ai: parsedData,
+        off: offData || null,
+        method,
+        region,
+        extraStatements: extra?.labelAllergenNotes,
       });
+
+      const offText = offData?.ingredients ? String(offData.ingredients).trim() : "";
+      const details = prepareDetails(parsedData.details, facts, lang);
+      details.ingredients_source = offText ? "openfoodfacts" : (activeTab === "text" ? "text" : "pack");
+
+      const result: any = {
+        product: {
+          ...(parsedData.product || {}),
+          name: facts.name,
+          brand: facts.brand,
+          nutriscore_grade: offData?.nutriscore_grade,
+          nutriscore_score: offData?.nutriscore_score,
+        },
+        details,
+        composition: parsedData.composition || [],
+        facts,
+        engineVersion: ENGINE_VERSION,
+      };
+      // Eski alanlar (scores, badges, nutrition_facts, keto_analysis, sugar_per_100g) profilsiz kararla doldurulur:
+      // sonuç ekranı kendi kararını güncel profille yeniden üretir, bu alanlar eski okuyucular içindir.
+      Object.assign(result, legacyFields(facts, buildDecision(facts, [], t)));
+
+      TempStore.setResult(result, imageUri || "", { source: method });
       // Kalan kademeler kapanınca (en fazla 1,4 sn) sonuç açılır: analiz hızlı bitse de akış tamamlanmış görünür.
       waitProcessingDone().then(() => {
         router.push("/product-result");
@@ -481,15 +474,7 @@ export default function ScanScreen() {
     imageUri?: string,
     getWideImage?: () => Promise<Shot | null>
   ) => {
-    const currentLang = i18n.language;
-    const profileData = getActiveData();
-
-    const promptProfile = {
-      allergens: profileData.allergens,
-      dietaryPreferences: profileData.diet ? [profileData.diet] : []
-    };
-
-    const systemPrompt = generateAnalysisPrompt(currentLang, promptProfile);
+    const systemPrompt = generateAnalysisPrompt(i18n.language);
 
     setProcessingStage(1);
     let label = await readIngredientLabel(base64Image);
@@ -524,7 +509,7 @@ export default function ScanScreen() {
         endpointFor("analysis"),
         analysisRequest([{ text: `${systemPrompt}\n\n${labelToAnalysisInput(label)}` }])
       );
-      processGeminiResult(apiResult, shownUri, undefined);
+      processGeminiResult(apiResult, shownUri, undefined, { labelAllergenNotes: label.allergenNotes });
       return;
     }
 

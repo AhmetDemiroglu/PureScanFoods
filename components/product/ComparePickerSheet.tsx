@@ -11,7 +11,9 @@ import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
 import { getScanHistoryFromDB, ScanResult } from "../../lib/firestore";
 import { TempStore } from "../../lib/tempStore";
-import { getScoreColor } from "../../lib/scoreLevel";
+import { getScoreColor, formatScore } from "../../lib/scoreLevel";
+import { scanToResultData, scanSummary } from "../../lib/scanHistory";
+import { useUser } from "../../context/UserContext";
 
 interface ComparePickerSheetProps {
   visible: boolean;
@@ -19,32 +21,8 @@ interface ComparePickerSheetProps {
   current: { data: any; image: string }; // ekrandaki mevcut ürün
 }
 
-// History miniData -> result data (HistoryDrawerBody.openDetail ile aynı mantık)
-const parseItem = (item: ScanResult): { data: any; image: string } => {
-  const rawProduct = JSON.parse(item.miniData);
-  const isNewFormat = rawProduct.product !== undefined;
-  const data = isNewFormat
-    ? {
-        product: rawProduct.product,
-        details: rawProduct.details,
-        scores: rawProduct.scores,
-        badges: item.badges,
-        nutrition_facts: rawProduct.nutrition_facts,
-        keto_analysis: rawProduct.keto_analysis,
-      }
-    : {
-        product: rawProduct,
-        details: null,
-        scores: {
-          safety: { value: item.score, level: "unknown" },
-          compatibility: { verdict: item.verdict, details: [] },
-        },
-        badges: item.badges,
-        nutrition_facts: null,
-        keto_analysis: null,
-      };
-  return { data, image: item.imageUrl || "" };
-};
+// Geçmiş kaydı -> sonuç verisi: geçmiş çekmecesiyle aynı dönüşüm (tek kaynak, lib/scanHistory).
+const parseItem = (item: ScanResult): { data: any; image: string } => ({ data: scanToResultData(item), image: item.imageUrl || "" });
 
 /**
  * Karşılaştırma için geçmiş taramalardan ürün seçtiren bottomsheet.
@@ -52,8 +30,9 @@ const parseItem = (item: ScanResult): { data: any; image: string } => {
  */
 export default function ComparePickerSheet({ visible, onClose, current }: ComparePickerSheetProps) {
   const { colors, isDark } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const { profilesData } = useUser();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const screenHeight = Dimensions.get("window").height;
@@ -122,7 +101,9 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
 
   const styles = createStyles(colors, isDark);
 
-  const renderItem = ({ item }: { item: ScanResult }) => (
+  const renderItem = ({ item }: { item: ScanResult }) => {
+    const summary = scanSummary(item, profilesData["main_user"], t, i18n.language);
+    return (
     <TouchableOpacity style={styles.row} onPress={() => handlePick(item)} activeOpacity={0.8}>
       <Image
         source={item.imageUrl ? { uri: item.imageUrl } : require("../../assets/placeholder.png")}
@@ -134,13 +115,14 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
       />
       <View style={{ flex: 1 }}>
         <Text style={styles.rowName} numberOfLines={1}>{item.productName}</Text>
-        {!!item.verdict && <Text style={styles.rowVerdict} numberOfLines={1}>{item.verdict}</Text>}
+        {!!summary.verdict && <Text style={styles.rowVerdict} numberOfLines={1}>{summary.verdict}</Text>}
       </View>
-      <View style={[styles.scorePill, { backgroundColor: getScoreColor(item.score) }]}>
-        <Text style={styles.scorePillText}>{item.score}</Text>
+      <View style={[styles.scorePill, { backgroundColor: getScoreColor(summary.score) }]}>
+        <Text style={styles.scorePillText}>{formatScore(summary.score)}</Text>
       </View>
     </TouchableOpacity>
-  );
+    );
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>

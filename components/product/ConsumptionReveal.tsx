@@ -313,11 +313,6 @@ export default function ConsumptionReveal({ data, scanId, onRequirePaywall }: Pr
                                         sugarEstimated={sugar.estimated}
                                         fullyEstimated={fullyEstimated}
                                         width={jarWidth}
-                                        servingLabel={
-                                            data?.nutrition_facts?.serving_size
-                                                ? `${data.nutrition_facts.serving_size}`
-                                                : undefined
-                                        }
                                     />
                                 </View>
                             )}
@@ -428,6 +423,7 @@ export default function ConsumptionReveal({ data, scanId, onRequirePaywall }: Pr
                             layers={layers}
                             spoons={spoons}
                             sugarEstimated={sugar.estimated}
+                            fullyEstimated={fullyEstimated}
                             aiUrl={showPhoto ? aiUrl : null}
                             productName={data?.product?.name}
                             width={360}

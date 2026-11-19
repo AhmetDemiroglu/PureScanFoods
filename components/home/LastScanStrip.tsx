@@ -8,15 +8,19 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { Text } from "../ui/AppText";
 import { useTheme } from "../../context/ThemeContext";
-import { getScoreBg, getScoreColor } from "../../lib/scoreLevel";
+import { getScoreBg, getScoreColor, formatScore } from "../../lib/scoreLevel";
 import type { ScanResult } from "../../lib/firestore";
+import { scanSummary } from "../../lib/scanHistory";
+import { useUser } from "../../context/UserContext";
 
 export const LAST_SCAN_STRIP_HEIGHT = 52;
 
 export default function LastScanStrip({ item, onPress }: { item: ScanResult; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors, isDark } = useTheme();
-  const color = getScoreColor(item.score);
+  const { profilesData } = useUser();
+  const { score } = scanSummary(item, profilesData["main_user"], t, i18n.language);
+  const color = getScoreColor(score);
 
   return (
     <Animated.View entering={FadeIn.duration(260)}>
@@ -48,9 +52,9 @@ export default function LastScanStrip({ item, onPress }: { item: ScanResult; onP
             {item.productName || item.brand || "-"}
           </Text>
         </View>
-        <View style={[styles.score, { backgroundColor: getScoreBg(item.score, isDark) }]}>
+        <View style={[styles.score, { backgroundColor: getScoreBg(score, isDark) }]}>
           <Text style={[styles.scoreText, { color }]} maxFontSizeMultiplier={1.1}>
-            {Math.round(item.score)}
+            {formatScore(score)}
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />

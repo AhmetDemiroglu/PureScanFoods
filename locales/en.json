@@ -378,7 +378,7 @@
                 "medium_risk_summary": "Some ingredients might cause sensitivity, please check details.",
                 "gluten_ambiguous": "Gluten ambiguity (Maltodextrin etc).",
                 "no_profile_title": "NO PROFILE",
-                "no_profile_summary": "Compatibility analysis cannot be performed because no diet or allergens are defined. Showing general safety score only.",
+                "no_profile_summary": "No diet, allergen or life stage is set, so compatibility could not be analysed. Showing the product score only.",
                 "keto_advice_strict": "CRITICAL: This amount risks Ketosis state.",
                 "keto_advice_moderate": "WARNING: Covers a significant part of your daily limit.",
                 "lowcarb_advice_high": "HIGH: Risky amount for Low Carb diet.",
@@ -515,7 +515,7 @@
         },
         "ask_guru": "Ask Guru",
         "ring": {
-            "safety": "Safety Score",
+            "safety": "Product Score",
             "compat": "Compatibility"
         },
         "actions": {
@@ -722,7 +722,8 @@
         "generic": "An error occurred, please try again.",
         "barcodeProcessing": "An error occurred while processing the barcode.",
         "imageLoad": "An error occurred while loading the image.",
-        "analysisFailed": "Analysis data could not be processed."
+        "analysisFailed": "Analysis data could not be processed.",
+        "network": "Could not connect. Check your internet connection and try again."
     },
     "limits": {
         "weekly_title": "Weekly Limit Reached",
@@ -1013,6 +1014,116 @@
     "header": {
         "plan": {
             "free": "Free"
+        }
+    },
+    "engine": {
+        "rule": {
+            "carb_measured": "100 {{unit}} has {{net}} g net carbs: {{pct}}% of your {{budget}} g daily target.",
+            "carb_estimated_high": "No nutrition table. Estimated about {{net}} g net carbs per 100 {{unit}}: probably not suitable for {{diet}}.",
+            "carb_estimated_low": "No nutrition table. Estimated low in carbs, but not certain without measured values.",
+            "carb_ingredients": "No nutrition table. Contains {{items}}, so carbs are probably high (estimated from ingredient order).",
+            "carb_unknown": "The nutrition table could not be read, carb content is unknown.",
+            "dukan_caution": "{{items}} may conflict with the protein-based phases of Dukan.",
+            "dukan_fat": "100 {{unit}} has {{fat}} g fat: Dukan calls for low fat.",
+            "dukan_ok": "Low in carbs and fat.",
+            "sugar_added": "Contains added sugar: {{items}}.",
+            "sugar_measured_free": "100 {{unit}} has {{sugar}} g sugar: below the sugar-free limit (0.5 g).",
+            "sugar_measured_high": "No added sugar, but 100 {{unit}} has {{sugar}} g natural sugar.",
+            "sugar_ok_ingredients": "No added sugar in the ingredients.",
+            "sugar_dried_fruit": "No added sugar, but {{items}} is rich in natural sugar. Sugar was not measured.",
+            "sugar_unknown": "The ingredient list could not be fully read, added sugar is not certain.",
+            "salt_low": "100 {{unit}} has {{salt}} g salt: within the low-salt limit.",
+            "salt_high": "100 {{unit}} has {{salt}} g salt: above the high-salt limit ({{limit}} g).",
+            "salt_mid": "100 {{unit}} has {{salt}} g salt: medium level.",
+            "salt_ingredients": "Contains a salt source ({{items}}), amount not measured.",
+            "salt_estimated_high": "No nutrition table. Estimated high in salt.",
+            "salt_unknown": "The nutrition table could not be read, salt content is unknown.",
+            "excl_violated": "Not suitable for {{diet}}: contains {{items}}.",
+            "excl_caution": "{{items}}: source unclear, check the label or the maker for {{diet}}.",
+            "excl_ok": "Nothing in the ingredients conflicts with {{diet}}.",
+            "excl_ok_cert": "No restricted ingredient found. Certification cannot be verified from the label.",
+            "excl_unknown": "The ingredient list could not be fully read or some sources could not be identified.",
+            "kosher_mix": "Contains both meat and dairy.",
+            "lactose_claim": "The product is labelled lactose-free.",
+            "lactose_violated": "Contains lactose: {{items}}.",
+            "lactose_caution": "{{items}} may contain a small amount of lactose.",
+            "med_caution": "{{items}}: best limited in a Mediterranean-style diet.",
+            "med_satfat": "100 {{unit}} has {{satFat}} g saturated fat: high.",
+            "med_upf": "Ultra-processed product (NOVA 4): best limited in a Mediterranean-style diet.",
+            "med_ok": "Nothing conflicts with a Mediterranean-style diet.",
+            "raw_violated": "{{items}}: cooked or heat-treated.",
+            "raw_caution": "Processed product: raw-food suitability cannot be verified from the label.",
+            "raw_unknown": "The label does not show whether it was heat-treated.",
+            "fodmap_caution": "{{items}} may be high in FODMAPs. Tolerance depends on the amount.",
+            "fodmap_ok": "No known high-FODMAP ingredient found.",
+            "allergen_violated": "Contains {{allergen}}: {{items}}.",
+            "allergen_statement": "The label declares {{allergen}}.",
+            "allergen_trace": "The label says it may contain traces of {{allergen}}.",
+            "allergen_gluten_ambiguous": "{{items}} may be made from a gluten grain.",
+            "allergen_ok": "{{allergen}} was not found in the ingredients or the allergen statement.",
+            "allergen_ok_non_eu": "{{allergen}} was not found in the ingredients. Labelling this allergen is not mandatory.",
+            "allergen_unknown": "The ingredient list could not be fully read: {{allergen}} cannot be ruled out.",
+            "life_infant_only_milk": "Babies 0-6 months should have only breast milk or infant formula.",
+            "life_formula": "Classified as infant formula.",
+            "life_honey_infant": "{{items}}: honey carries a botulism risk under 1 year.",
+            "life_alcohol": "{{items}}: contains alcohol.",
+            "life_caffeine": "{{items}}: contains caffeine.",
+            "life_energy_drink": "{{items}}: energy drinks are not recommended at this age.",
+            "life_raw": "{{items}}: raw or unpasteurised products carry an infection risk.",
+            "life_whole_nut": "{{items}}: choking risk.",
+            "life_mercury": "{{items}}: high-mercury fish.",
+            "life_added_sugar_child": "{{items}}: added sugar is not recommended for young children.",
+            "life_salt_child": "{{items}}: added salt is not recommended under 1 year.",
+            "life_sweetener_child": "{{items}}: sweeteners are not recommended for young children.",
+            "life_processed_meat": "{{items}}: processed meat.",
+            "life_liver": "{{items}}: liver products should be limited in pregnancy due to high vitamin A.",
+            "life_soft_cheese": "{{items}}: mould-ripened and soft cheeses carry a listeria risk.",
+            "life_southampton": "{{items}}: a colour that must carry the EU warning \"may have an adverse effect on activity and attention in children\".",
+            "life_high_sugar": "100 {{unit}} has {{sugar}} g sugar: high.",
+            "life_high_salt": "100 {{unit}} has {{salt}} g salt: high.",
+            "life_ok": "No ingredient of concern found for this life stage.",
+            "life_unknown": "The ingredient list could not be fully read, life-stage rules could not be verified."
+        },
+        "summary": {
+            "satisfied": "All conditions in your profile are met.",
+            "more": "{{count}} more finding(s)."
+        },
+        "family": {
+            "violated": "Not suitable for {{count}} in your family: {{names}}",
+            "caution": "Caution for {{count}} in your family: {{names}}"
+        },
+        "hl": {
+            "high_sugar": "High in sugar: {{v}} g per 100 {{unit}}.",
+            "high_salt": "High in salt: {{v}} g per 100 {{unit}}.",
+            "high_satfat": "High in saturated fat: {{v}} g per 100 {{unit}}.",
+            "upf": "Ultra-processed product (NOVA 4).",
+            "hazardous": "Additive with a documented regulatory concern: {{items}}.",
+            "trans": "Contains partially hydrogenated fat or trans fat.",
+            "sweetener": "Contains artificial sweetener: {{items}}.",
+            "high_fiber": "Source of fibre: {{v}} g per 100 {{unit}}.",
+            "high_protein": "High in protein.",
+            "low_sugar": "Low in sugar: {{v}} g per 100 {{unit}}.",
+            "low_salt": "Low in salt: {{v}} g per 100 {{unit}}.",
+            "no_additives": "No additives.",
+            "whole_grain": "Main ingredient is whole grain.",
+            "fruit_veg": "Fruit, vegetables and legumes about {{v}}%.",
+            "estimated": "The nutrition table could not be read: the product score uses estimated values.",
+            "no_nutrition": "The nutrition table could not be read: nutritional quality could not be calculated."
+        },
+        "chip": {
+            "satisfied": "SUITABLE",
+            "caution": "CAUTION",
+            "violated": "NOT SUITABLE",
+            "unknown": "UNKNOWN"
+        },
+        "note": {
+            "estimated": "Estimated",
+            "legacy": "Calculated with the old method. Scan again for a current result.",
+            "off_stale": "This record has not been updated for years. Compare it with the package.",
+            "off_other_country": "This record may belong to the product sold in another country. Compare it with the package.",
+            "nutrition_serving_unknown": "The nutrition table is per serving and the serving size could not be read.",
+            "nutrition_inconsistent": "The nutrition values are inconsistent and were used as estimates.",
+            "per_100": "per 100 {{unit}}"
         }
     }
 }

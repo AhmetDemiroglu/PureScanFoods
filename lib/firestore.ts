@@ -42,7 +42,8 @@ export interface ScanResult {
     productName: string;
     brand: string;
     imageUrl?: string | null;
-    score: number;
+    /** Ürün puanı. Motor 4'te veri yoksa null olabilir. */
+    score: number | null;
     verdict: string;
     badges: string[];
     createdAt: any;

@@ -20,12 +20,12 @@ import { RESULT_TOUR } from "../components/tour/tours";
 import { TempStore } from "../lib/tempStore";
 import DetailCards from "../components/product/DetailCards";
 import { enrichAdditives } from "../lib/additiveEnrichment";
-import { getScoreColor } from "../lib/scoreLevel";
+import { getScoreColor, formatScore } from "../lib/scoreLevel";
 import { useGuru } from "../context/GuruContext";
 import ComparePickerSheet from "../components/product/ComparePickerSheet";
 import { useTheme } from "../context/ThemeContext";
 import { useUser } from "../context/UserContext";
-import { analyzeEngine, CompatibilityReport, SeverityLevel, IngredientInput } from "../lib/analysisEngine";
+import { buildDecision, factsOf, legacyFields, ENGINE_VERSION, type Decision, type FamilyMemberRef, type MemberReport, type ProductFacts, type RuleResult } from "../lib/engine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB } from "../lib/firestore";
@@ -49,20 +49,16 @@ const ACTION_BAR_H = 64;
 // Negatif review akışında geri bildirim için (settings.tsx ile aynı kanal)
 const SUPPORT_EMAIL = "info@septimuslab.com";
 
-interface NutritionFacts {
-    data_available: boolean;
-    serving_size: string | null;
-    carbohydrates: number | null;
-    fiber: number | null;
-    sugar: number | null;
-    protein: number | null;
-}
+const VERDICT_COLOR: Record<RuleResult["verdict"], string> = {
+    violated: "#EF4444",
+    caution: "#F59E0B",
+    unknown: "#64748B",
+    satisfied: "#10B981",
+};
 
-interface KetoAnalysis {
-    is_keto_friendly: boolean;
-    net_carb_estimate: string;
-    reasoning: string;
-}
+/** Ana profilin ve aile üyelerinin girdisi: karar her çizimde güncel profille yeniden üretilir (önbellek yok). */
+const memberRefs = (familyMembers: any[], profilesData: Record<string, any>): FamilyMemberRef[] =>
+    familyMembers.map((m) => ({ id: m.id, name: m.name, profile: profilesData[m.id] }));
 
 // Sadeleştirilmiş badge config - sadece kritik olanlar
 const getBadgeConfig = (colors: AppColors, isDark: boolean): Record<string, {
@@ -130,7 +126,7 @@ export default function ProductResultScreen() {
     const reviewProcessedRef = useRef(false);
     const reviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const [selectedMemberReport, setSelectedMemberReport] = useState<{ member: any, report: CompatibilityReport } | null>(null);
+    const [selectedMemberReport, setSelectedMemberReport] = useState<{ member: any, report: MemberReport } | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
 
     // Kullanım turu: ilk sonuçta puan, özet, aile, ayrıntı ve Guru vurgulanır.
@@ -305,41 +301,6 @@ export default function ProductResultScreen() {
     }, [isPremium, reviewDecided, isHistoryView]);
 
     useEffect(() => {
-        if (params.viewMode !== 'history') return;
-        if (data?.details) return;
-        const productRaw = data?.product || data;
-        if (!productRaw) return;
-        try {
-            const ingredientsInput: IngredientInput[] = (productRaw.ingredients || []).map((ing: any) => ({
-                display_name: ing.text || ing.display_name || ing.id || "Bilinmeyen",
-                technical_name: ing.technical_name || ing.id || ing.text || "unknown",
-                isAllergen: ing.isAllergen || false,
-                riskLevel: ing.riskLevel || "unknown"
-            }));
-            const profileForEngine = userProfile ? {
-                diet: (userProfile.dietaryPreferences?.length > 0) ? userProfile.dietaryPreferences[0] : null,
-                allergens: userProfile.allergens || []
-            } : { diet: null, allergens: [] };
-            const report = analyzeEngine(ingredientsInput, profileForEngine as any, data?.scores?.safety?.value || 50, t);
-            setCurrentData((prev: any) => ({
-                ...prev,
-                scores: {
-                    ...prev.scores,
-                    compatibility: {
-                        value: report.score,
-                        verdict: report.title,
-                        summary: report.summary,
-                        details: report.findings
-                    }
-                },
-                badges: prev.badges || []
-            }));
-        } catch (err) {
-            console.error("Analiz hatası:", err);
-        }
-    }, [params.viewMode, userProfile]);
-
-    useEffect(() => {
         if (params.viewMode === 'history') return;
         if (!user || !data) return;
         if (TempStore.getSaveState() !== 'idle') return;
@@ -356,21 +317,25 @@ export default function ProductResultScreen() {
                         console.error("Image upload failed:", imgError);
                     }
                 }
+                // Kayıt anındaki karar eski alanlara yazılır (eski uygulama sürümleri bunları okur).
+                // Yeni sürüm geçmişi açarken facts'ten ve güncel profilden kararı yeniden üretir.
+                const saveFacts = factsOf(data);
+                const saveDecision = buildDecision(saveFacts, memberRefs(familyMembers, profilesData), t);
+                const legacy = legacyFields(saveFacts, saveDecision);
                 const newScanId = await saveScanResultToDB(user.uid, {
                     productName: data.product?.product_name || data.product?.name || t("results.unknownProduct"),
                     brand: data.product?.brands || data.product?.brand || t("results.unknownBrand"),
                     imageUrl: imageUrl,
-                    score: data.scores?.safety?.value || 0,
-                    verdict: data.scores?.compatibility?.verdict || "Analiz Edildi",
-                    badges: data.badges || [],
+                    score: saveDecision.product.score,
+                    verdict: saveDecision.owner && saveDecision.owner.status !== "none" ? saveDecision.owner.title : "",
+                    badges: legacy.badges,
                     miniData: JSON.stringify({
                         product: data.product,
                         details: data.details,
-                        scores: data.scores,
-                        nutrition_facts: data.nutrition_facts,
-                        keto_analysis: data.keto_analysis,
+                        ...legacy,
                         composition: data.composition,
-                        sugar_per_100g: data.sugar_per_100g
+                        facts: saveFacts,
+                        engineVersion: ENGINE_VERSION,
                     })
                 });
                 if (newScanId) setSavedScanId(newScanId);
@@ -415,70 +380,53 @@ export default function ProductResultScreen() {
     };
 
     const renderDietScoreCard = () => {
+        // Kart aynı kuralın çıktısını gösterir: ayrı hesap yapmaz (eskiden üçüncü bir motordu).
         const SUPPORTED_DIETS = ['KETO', 'LOW_CARB', 'ATKINS', 'DUKAN'];
         const mainUserDiet = profilesData['main_user']?.diet;
         if (!mainUserDiet || !SUPPORTED_DIETS.includes(mainUserDiet)) return null;
+        const dietRule = decision.owner?.rules.find((r) => r.ruleId === `diet:${mainUserDiet}`);
+        if (!dietRule) return null;
 
-        const userDiet = mainUserDiet;
-        const ketoData = data?.keto_analysis as KetoAnalysis | undefined;
-        const nutritionData = data?.nutrition_facts as NutritionFacts | undefined;
-        if (!ketoData) return null;
-
-        let limit = 25;
-        if (userDiet === 'KETO') limit = 10;
-        else if (userDiet === 'ATKINS') limit = 20;
-        else if (userDiet === 'DUKAN') limit = 30;
-
-        let netCarb = 0;
-        let isMathAvailable = false;
-        if (nutritionData?.data_available && nutritionData.carbohydrates !== null) {
-            netCarb = nutritionData.carbohydrates - (nutritionData.fiber || 0);
-            isMathAvailable = true;
-        }
-
-        let isRisky = false;
-        if (isMathAvailable) {
-            if (netCarb > limit) isRisky = true;
-        } else {
-            const estimateKey = ketoData.net_carb_estimate as 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN';
-            if (estimateKey === 'HIGH') isRisky = true;
-            else if (estimateKey === 'MEDIUM' && userDiet === 'KETO') isRisky = true;
-        }
-
-        const isSafe = !isRisky;
-        const accentColor = isSafe ? "#10B981" : "#EF4444";
-        const label = userDiet === 'KETO' ? t("results.diet_card.keto_title") : t("results.diet_card.lowcarb_title");
+        const per = facts.nutrition.per100;
+        const carbs = per.carbs && per.carbs.source !== "estimate" ? per.carbs.value : null;
+        const fiber = per.fiber && per.fiber.source !== "estimate" ? per.fiber.value : null;
+        const isMathAvailable = carbs != null;
+        const netCarb = isMathAvailable ? Math.max(0, carbs! - (fiber ?? 0)) : 0;
+        const accentColor = VERDICT_COLOR[dietRule.verdict];
+        const isSafe = dietRule.verdict === "satisfied";
+        const unit = facts.nutrition.basis === "per100ml" ? "ml" : "g";
+        const label = userDietLabel(mainUserDiet);
 
         return (
             <View style={styles.dietCard}>
                 <View style={[styles.dietAccent, { backgroundColor: accentColor }]} />
                 <View style={styles.dietContent}>
                     <View style={styles.dietHeader}>
-                        <Ionicons name={isSafe ? "leaf" : "flame"} size={18} color={accentColor} />
+                        <Ionicons name={isSafe ? "leaf" : dietRule.verdict === "unknown" ? "help-circle" : "flame"} size={18} color={accentColor} />
                         <Text style={[styles.dietTitle, { color: colors.text }]}>{label}</Text>
                         <View style={[styles.statusChip, { backgroundColor: accentColor + '18' }]}>
                             <Text style={[styles.statusChipText, { color: accentColor }]}>
-                                {isSafe ? t("common.suitable") : t("common.limit_exceeded")}
+                                {t(`engine.chip.${dietRule.verdict}`)}
                             </Text>
                         </View>
                     </View>
 
-                    {(!nutritionData?.data_available) && (
+                    {!isMathAvailable && (
                         <View style={styles.dietMissing}>
                             <Ionicons name="eye-off-outline" size={13} color={isDark ? '#FBBF24' : '#B45309'} />
                             <Text style={[styles.dietMissingText, { color: isDark ? '#FBBF24' : '#B45309' }]}>{t("results.nutrition_data_missing")}</Text>
                         </View>
                     )}
 
-                    {isMathAvailable ? (
+                    {isMathAvailable && (
                         <View style={styles.macroRow}>
                             <View style={styles.macroItem}>
-                                <Text style={styles.macroValue}>{nutritionData?.carbohydrates}g</Text>
+                                <Text style={styles.macroValue}>{carbs}g</Text>
                                 <Text upper style={styles.macroLabel}>{t("results.diet_card.carb")}</Text>
                             </View>
                             <Text style={styles.macroOp}>−</Text>
                             <View style={styles.macroItem}>
-                                <Text style={styles.macroValue}>{nutritionData?.fiber || 0}g</Text>
+                                <Text style={styles.macroValue}>{fiber != null ? `${fiber}g` : "?"}</Text>
                                 <Text upper style={styles.macroLabel}>{t("results.diet_card.fiber")}</Text>
                             </View>
                             <Text style={styles.macroOp}>=</Text>
@@ -489,19 +437,21 @@ export default function ProductResultScreen() {
                                 <Text upper style={[styles.macroLabel, { color: accentColor }]}>{t("results.diet_card.net")}</Text>
                             </View>
                         </View>
-                    ) : (
-                        <Text style={styles.dietEstimate}>
-                            {t("results.estimated_carb")}: {t(`results.carb_levels.${ketoData.net_carb_estimate}`, { defaultValue: ketoData.net_carb_estimate })}
-                        </Text>
                     )}
-                    <Text style={styles.dietReason}>{ketoData.reasoning}</Text>
+                    {isMathAvailable && (
+                        <Text style={styles.dietEstimate}>{t("engine.note.per_100", { unit })}</Text>
+                    )}
+                    <Text style={styles.dietReason}>{dietRule.message}</Text>
                 </View>
             </View>
         );
     };
 
-    const { product, scores } = data;
-    const analysisIngredients = data.details?.ingredients || [];
+    const product = data.product || {};
+    // TEK KARAR: puan, durum, metin, rozet, renk, aile özeti ve asistan özeti aynı bulgulardan.
+    const facts: ProductFacts = factsOf(data);
+    const decision: Decision = buildDecision(facts, memberRefs(familyMembers, profilesData), t);
+    const userDietLabel = (diet: string) => (diet === 'KETO' ? t("results.diet_card.keto_title") : t("results.diet_card.lowcarb_title"));
     // AI katkılarını yerel DB ile zenginleştir (kaçan E-kodlarını ham metinden yakala).
     const langKey: 'tr' | 'en' | 'es' = isTr ? 'tr' : isEs ? 'es' : 'en';
     const enrichedAdditives = enrichAdditives(
@@ -509,32 +459,45 @@ export default function ProductResultScreen() {
         data.details?.ingredients_full_text || "",
         langKey
     );
-    const criticalBadges = data.badges?.filter((b: string) =>
-        ['EU_BANNED', 'FDA_WARN', 'HAZARDOUS_ADDITIVE', 'CONTAINS_ALLERGENS'].includes(b)
-    ) || [];
-
-    // Profil var mı? (analysisEngine'in no-profile koşulunu yansıtır)
-    const hasProfile = (p: any) => !!p && (
-        !!p.diet ||
-        (p.allergens?.length ?? 0) > 0 ||
-        (!!p.lifeStage && p.lifeStage !== 'ADULT')
+    const badges = decision.badges.slice(0, 6);
+    const criticalBadges = decision.badges.filter((b: string) =>
+        ['EU_BANNED', 'FDA_WARN', 'CONTAINS_ALLERGENS'].includes(b)
     );
-    const mainHasProfile = hasProfile(profilesData['main_user']);
 
-    const familyAnalysis = familyMembers.map(member => {
-        const profile = profilesData[member.id];
-        const safetyScore = scores.safety?.value || 50;
-        const report = analyzeEngine(analysisIngredients, profile, safetyScore, t);
-        return { member, report };
-    });
+    const memberById = new Map(familyMembers.map((m) => [m.id, m]));
+    const familyAnalysis = decision.members.map((x) => ({ member: (memberById.get(x.member.id) || x.member) as any, report: x.report }));
+    const ownerReport = decision.owner;
+    const mainHasProfile = !!ownerReport && ownerReport.status !== "none";
+    const productScore = decision.product.score;
+    const displayScore = ownerReport?.score ?? null;
+    const displayVerdict = ownerReport?.title || t("results.analysis.status.uncertain");
+    const displaySummary = ownerReport?.summary || "";
+    const scoreColor = mainHasProfile ? (displayScore != null ? getScoreColor(displayScore) : (ownerReport?.color || colors.gray[500])) : colors.gray[500];
 
-    const ownerAnalysis = familyAnalysis.find(f => f.member.id === "main_user") || familyAnalysis[0];
-    const displayScore = ownerAnalysis ? ownerAnalysis.report.score : (scores.compatibility?.value || 0);
-    const displayVerdict = ownerAnalysis?.report.title || t("results.analysis.status.safe");
-    const displaySummary = ownerAnalysis?.report.summary || t("results.analysis.findings.safe_summary");
-    const scoreColor = getScoreColor(displayScore);
+    // Halkaların altındaki tek not satırı: veri güveni ve kaynak notları.
+    const QUALITY_NOTE_KEYS = ["off_stale", "off_other_country", "nutrition_serving_unknown", "nutrition_inconsistent"];
+    const resultNotes: string[] = [];
+    if (decision.product.confidence === "estimated") resultNotes.push(t("engine.note.estimated"));
+    if (decision.product.confidence === "legacy" || facts.quality.includes("legacy")) resultNotes.push(t("engine.note.legacy"));
+    for (const q of facts.quality) if (QUALITY_NOTE_KEYS.includes(q)) resultNotes.push(t(`engine.note.${q}`));
 
-    const handleMemberPress = (item: { member: any, report: CompatibilityReport }) => {
+    // Nutri-Score: ölçülmüş besin değeriyle kodun hesapladığı sınıf (2023 algoritması). Tahminle gösterilmez.
+    // Eski kayıtta yalnız saklı OFF notu vardır.
+    const nutriGrade: string | null = decision.product.confidence === "measured" && decision.product.nutriscore
+        ? decision.product.nutriscore.grade.toLowerCase()
+        : (facts.method === "legacy" ? facts.offNutriscore : null);
+
+    // Detay kartları: artı/eksi ve içerik risk etiketleri de aynı karardan.
+    const cardData = {
+        ...data,
+        details: {
+            ...(data.details || {}),
+            nutritional_highlights: decision.highlights,
+            ingredients: (data.details?.ingredients || []).map((ing: any, i: number) => ({ ...ing, riskLevel: decision.ingredientRisk[i] ?? "Safe" })),
+        },
+    };
+
+    const handleMemberPress = (item: { member: any, report: MemberReport }) => {
         panY.stopAnimation();
         panY.setValue(0);
         setSelectedMemberReport(item);
@@ -554,21 +517,18 @@ export default function ProductResultScreen() {
     const handleAskGuru = () => {
         const ingredientNames = (data.details?.ingredients || [])
             .map((i: any) => i.display_name || i.name).filter(Boolean);
-        const topCons = (data.details?.nutritional_highlights?.cons || []).slice(0, 3);
-        const flagged = enrichedAdditives
-            .filter(a => a.risk === 'Hazardous' || a.risk === 'Caution')
-            .map(a => `${a.code || ''} ${a.name}`.trim()).slice(0, 6);
+        // Asistan da aynı doğrulanmış bulguları alır: ürün puanı, her üyenin kararı ve gerekçesi, veri notları.
         const summary = [
-            displaySummary,
-            topCons.join("; "),
-            flagged.length ? `${isTr ? 'Dikkat çeken katkılar' : isEs ? 'Aditivos a destacar' : 'Flagged additives'}: ${flagged.join(", ")}` : "",
-        ].filter(Boolean).join(" | ");
+            decision.assistantSummary,
+            decision.highlights.cons.length ? `Concerns: ${decision.highlights.cons.join("; ")}` : "",
+            decision.highlights.pros.length ? `Positives: ${decision.highlights.pros.join("; ")}` : "",
+        ].filter(Boolean).join("\n");
         setActiveProduct({
             id: `scan_${Date.now()}`,
             name: product.name || t("results.unknownProduct"),
             brand: product.brand || t("results.unknownBrand"),
-            score: scores.safety?.value || 0,
-            verdict: displayVerdict,
+            score: productScore,
+            verdict: mainHasProfile ? displayVerdict : "",
             ingredients: ingredientNames,
             imageUrl: imageUri,
             analysisSummary: summary,
@@ -629,7 +589,7 @@ export default function ProductResultScreen() {
                                 <Text style={[styles.badgeText, { color: isDark ? '#F87171' : '#DC2626' }]}>{t("results.badges.notFood")}</Text>
                             </View>
                         )}
-                        {data.badges?.slice(0, 6).map((badgeCode: string, index: number) => {
+                        {badges.map((badgeCode: string, index: number) => {
                             const config = badgeConfig[badgeCode] || badgeConfig.DEFAULT;
                             return (
                                 <View key={index} style={[styles.badge, { backgroundColor: config.bg }]}>
@@ -645,7 +605,7 @@ export default function ProductResultScreen() {
                     {/* Score Display: profil varsa iki ring, yoksa tek güvenlik skoru + sade not */}
                     <View {...scoreTarget} style={[styles.scoreZone, !mainHasProfile && styles.scoreZoneSingle]}>
                         <ScoreRing
-                            score={scores.safety?.value || 0}
+                            score={productScore}
                             label={t("results.ring.safety", { defaultValue: isTr ? 'Güvenlik Skoru' : isEs ? 'Seguridad' : 'Safety Score' })}
                             size={130}
                             strokeWidth={10}
@@ -668,6 +628,9 @@ export default function ProductResultScreen() {
                     {!mainHasProfile && (
                         <Text style={styles.compatHiddenNote}>{t("results.compat_hidden_note")}</Text>
                     )}
+                    {resultNotes.length > 0 && (
+                        <Text style={styles.compatHiddenNote}>{resultNotes.join(" ")}</Text>
+                    )}
 
                     {/* Verdict + Summary */}
                     <View {...summaryTarget} style={[styles.summaryCard, { backgroundColor: scoreColor + (isDark ? '1F' : '12'), borderColor: scoreColor + (isDark ? '40' : '30') }]}>
@@ -675,13 +638,16 @@ export default function ProductResultScreen() {
                             <View style={[styles.verdictDot, { backgroundColor: scoreColor }]} />
                             <Text style={[styles.verdictTitle, { color: scoreColor }]}>{displayVerdict}</Text>
                         </View>
-                        <Text style={styles.summaryText}>{displaySummary}</Text>
+                        <Text style={styles.summaryText}>{displaySummary || t("results.analysis.findings.no_profile_summary")}</Text>
+                        {!!decision.family.line && (
+                            <Text style={[styles.summaryText, { color: VERDICT_COLOR[decision.family.status === "violated" ? "violated" : "caution"] }]}>{decision.family.line}</Text>
+                        )}
                     </View>
 
                     {/* Nutri-Score Bar */}
-                    {data.product?.nutriscore_grade ? (
+                    {nutriGrade ? (
                         <View style={styles.nutriBar}>
-                            <NutriScoreGraphic grade={data.product.nutriscore_grade} />
+                            <NutriScoreGraphic grade={nutriGrade} />
                             <TouchableOpacity onPress={openNutriInfo} hitSlop={8}>
                                 <Ionicons name="information-circle-outline" size={18} color={colors.gray[400]} />
                             </TouchableOpacity>
@@ -726,9 +692,9 @@ export default function ProductResultScreen() {
                     <Text variant="display" style={styles.sectionTitle} numberOfLines={1}>{t("results.family.heading", { defaultValue: "Aile uyumu" })}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.familyList}>
                         {familyAnalysis.map((item) => {
-                            const memberHasProfile = hasProfile(profilesData[item.member.id]);
+                            const memberHasProfile = item.report.status !== "none";
                             const mScore = item.report.score;
-                            const mColor = memberHasProfile ? getScoreColor(mScore) : colors.gray[400];
+                            const mColor = memberHasProfile ? (mScore != null ? getScoreColor(mScore) : item.report.color) : colors.gray[400];
                             return (
                                 <Pressable
                                     key={item.member.id}
@@ -739,7 +705,7 @@ export default function ProductResultScreen() {
                                         <MaterialCommunityIcons name={item.member.avatarIcon as any} size={18} color="#FFF" />
                                     </View>
                                     <View style={styles.familyMeta}>
-                                        <Text style={[styles.familyNum, { color: mColor }]}>{memberHasProfile ? mScore : '-'}</Text>
+                                        <Text style={[styles.familyNum, { color: mColor }]}>{memberHasProfile ? formatScore(mScore) : '-'}</Text>
                                         <Text style={styles.familyLabel} numberOfLines={1}>{item.member.name}</Text>
                                     </View>
                                     <Ionicons name="chevron-forward" size={14} color={colors.gray[400]} />
@@ -752,7 +718,7 @@ export default function ProductResultScreen() {
                 {/* Detailed Analysis */}
                 <View {...detailsTarget} style={styles.detailZone}>
                     <Text variant="display" style={styles.sectionTitle} numberOfLines={1}>{t("results.detailedHeading", { defaultValue: "Detaylı analiz" })}</Text>
-                    <DetailCards data={data} additives={enrichedAdditives} />
+                    <DetailCards data={cardData} additives={enrichedAdditives} />
                 </View>
 
                 {/* Disclaimer */}
@@ -810,7 +776,7 @@ export default function ProductResultScreen() {
                     >
                         <LinearGradient colors={["#FF8A3D", colors.primary, colors.primaryDeep]} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
                         <Ionicons name="sparkles" size={17} color="#FFF" />
-                        <Text style={styles.actionPrimaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>
+                        <Text style={styles.actionPrimaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.15}>
                             {t("results.ask_guru")}
                         </Text>
                     </Pressable>
@@ -886,8 +852,8 @@ export default function ProductResultScreen() {
                                             </Text>
                                         </View>
                                     </View>
-                                    <View style={[styles.modalScoreBadge, { backgroundColor: hasProfile(profilesData[selectedMemberReport.member.id]) ? selectedMemberReport.report.color : colors.gray[400] }]}>
-                                        <Text style={styles.modalScoreText}>{hasProfile(profilesData[selectedMemberReport.member.id]) ? selectedMemberReport.report.score : '-'}</Text>
+                                    <View style={[styles.modalScoreBadge, { backgroundColor: selectedMemberReport.report.status !== "none" ? selectedMemberReport.report.color : colors.gray[400] }]}>
+                                        <Text style={styles.modalScoreText}>{selectedMemberReport.report.status !== "none" ? formatScore(selectedMemberReport.report.score) : '-'}</Text>
                                     </View>
                                 </View>
                                 <View style={styles.divider} />
@@ -946,24 +912,33 @@ export default function ProductResultScreen() {
                                             </View>
                                         );
                                     })()}
-                                    {selectedMemberReport.report.findings.length === 0 ? (
-                                        <View style={styles.emptyStateBox}>
-                                            <Ionicons name="checkmark-circle" size={32} color={colors.success} />
-                                            <Text style={styles.emptyStateText}>{selectedMemberReport.report.summary}</Text>
-                                        </View>
-                                    ) : (
-                                        selectedMemberReport.report.findings.map((finding, index) => {
-                                            const isHighSeverity = finding.severity === 'forbidden' || finding.severity === 'restricted';
+                                    {(() => {
+                                        // Uygun olmayan, dikkat ve bilinmeyen kurallar ayrı kartlarda; hepsi uygunsa özet.
+                                        const open = selectedMemberReport.report.rules.filter((r) => r.verdict !== "satisfied");
+                                        if (open.length === 0) {
                                             return (
-                                                <View key={index} style={[styles.findingCard, { borderLeftColor: isHighSeverity ? "#EF4444" : "#F59E0B", borderLeftWidth: 3 }]}>
-                                                    <Ionicons name={isHighSeverity ? "close-circle" : "alert-circle"} size={18} color={isHighSeverity ? "#EF4444" : "#F59E0B"} />
-                                                    <Text style={[styles.findingText, { color: isHighSeverity ? (isDark ? '#FCA5A5' : '#B91C1C') : (isDark ? '#FDBA74' : '#9A3412') }]}>
-                                                        {finding.message}
+                                                <View style={styles.emptyStateBox}>
+                                                    <Ionicons name={selectedMemberReport.report.status === "none" ? "information-circle" : "checkmark-circle"} size={32} color={selectedMemberReport.report.status === "none" ? colors.gray[400] : colors.success} />
+                                                    <Text style={styles.emptyStateText}>{selectedMemberReport.report.summary}</Text>
+                                                </View>
+                                            );
+                                        }
+                                        return open.map((rule, index) => {
+                                            const c = VERDICT_COLOR[rule.verdict];
+                                            const icon = rule.verdict === "violated" ? "close-circle" : rule.verdict === "caution" ? "alert-circle" : "help-circle";
+                                            const textColor = rule.verdict === "violated"
+                                                ? (isDark ? '#FCA5A5' : '#B91C1C')
+                                                : rule.verdict === "caution" ? (isDark ? '#FDBA74' : '#9A3412') : colors.gray[600];
+                                            return (
+                                                <View key={index} style={[styles.findingCard, { borderLeftColor: c, borderLeftWidth: 3 }]}>
+                                                    <Ionicons name={icon as any} size={18} color={c} />
+                                                    <Text style={[styles.findingText, { color: textColor }]}>
+                                                        {rule.message}
                                                     </Text>
                                                 </View>
                                             );
-                                        })
-                                    )}
+                                        });
+                                    })()}
                                 </ScrollView>
                             </View>
                         )}
@@ -1044,7 +1019,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         flex: 1.6, height: '100%', borderRadius: (ACTION_BAR_H - 12) / 2, overflow: 'hidden',
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 10,
     },
-    actionPrimaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+    // flexShrink: uzun çevirilerde (es: "Pregúntale al Gurú") yazı satırda daralır, adjustsFontSizeToFit küçültür; taşmaz.
+    actionPrimaryText: { color: '#FFF', fontSize: 15, fontWeight: '700', flexShrink: 1 },
     actionSecondary: {
         flex: 1, height: '100%', borderRadius: (ACTION_BAR_H - 12) / 2,
         alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2,

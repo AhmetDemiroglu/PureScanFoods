@@ -1,12 +1,5 @@
-// İşlenme (NOVA) işaret sözlüğü — tek kaynak.
-// İki tüketici var:
-//  1) lib/lifestageRules.ts  → yaşam evresi ZARAR kurallarında (yapay/zararlı alt küme) kullanır.
-//  2) lib/auditAnalysis.ts   → NOVA-4 floor tespitinde DAHA GENİŞ küme (doğal kozmetik katkılar dahil) kullanır.
-// Bu yüzden iki katman var: (a) mevcut "zararlı" listeleri (lifestage davranışı birebir korunur),
-// (b) NOVA_* genişletilmiş listeleri (genel etiket kelimeleri + DB'de olmayan kodlar).
-//
-// NOT: Eşleştirme analysisEngine.matchesKeyword (kelime sınırı, "(^|[^a-z])kw([^a-z]|$)") ile yapılır.
-// Bu yüzden "e960" → "e960a" ile EŞLEŞMEZ; her iki biçimi de eklemek gerekir.
+// İşlenme (NOVA) ve katkı işaret sözlüğü. Tüketici: lib/engine/lexicon.ts (içerik etiketleri ve NOVA 4 işaretleri).
+// Eşleştirme lib/engine/text.ts ile yapılır: kelime sınırı, çoğul ve ek duyarlı, aksansız karşılaştırma.
 
 /* ───────────────────────── İngilizce ───────────────────────── */
 const ARTIFICIAL_SWEETENER_KEYWORDS_EN = [

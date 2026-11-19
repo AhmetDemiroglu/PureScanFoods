@@ -378,7 +378,7 @@
                 "medium_risk_summary": "Bazı içerikler hassasiyet yaratabilir, detayları inceleyiniz.",
                 "gluten_ambiguous": "Gluten şüphesi (Maltodekstrin vb).",
                 "no_profile_title": "PROFİL YOK",
-                "no_profile_summary": "Herhangi bir diyet veya alerjen tanımlamadığınız için uyumluluk analizi yapılamadı. Sadece genel güvenlik skoru gösteriliyor.",
+                "no_profile_summary": "Herhangi bir diyet, alerjen ya da yaş dönemi tanımlamadığınız için uyum analizi yapılamadı. Yalnız ürün puanı gösteriliyor.",
                 "keto_advice_strict": "KRİTİK: Bu miktar Ketozis durumunu riske atar.",
                 "keto_advice_moderate": "DİKKAT: Günlük limitinizin önemli bir kısmını kapsar.",
                 "lowcarb_advice_high": "YÜKSEK: Düşük Karbonhidrat diyeti için riskli miktar.",
@@ -515,7 +515,7 @@
         },
         "ask_guru": "Guru'ya Sor",
         "ring": {
-            "safety": "Güvenlik Skoru",
+            "safety": "Ürün Puanı",
             "compat": "Uyum Skoru"
         },
         "actions": {
@@ -722,7 +722,8 @@
         "generic": "Bir hata oluştu, lütfen tekrar deneyin.",
         "barcodeProcessing": "Barkod işlenirken hata oluştu.",
         "imageLoad": "Görsel yüklenirken hata oluştu.",
-        "analysisFailed": "Analiz verisi işlenemedi."
+        "analysisFailed": "Analiz verisi işlenemedi.",
+        "network": "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
     },
     "limits": {
         "weekly_title": "Haftalık Limit Doldu",
@@ -1013,6 +1014,116 @@
     "header": {
         "plan": {
             "free": "Ücretsiz"
+        }
+    },
+    "engine": {
+        "rule": {
+            "carb_measured": "100 {{unit}} üründe {{net}} g net karbonhidrat var: günlük {{budget}} g hedefinizin %{{pct}}'i.",
+            "carb_estimated_high": "Besin tablosu yok. Tahmine göre 100 {{unit}} üründe yaklaşık {{net}} g net karbonhidrat var: {{diet}} için muhtemelen uygun değil.",
+            "carb_estimated_low": "Besin tablosu yok. Tahmine göre karbonhidratı düşük, ama ölçülmüş değer olmadan kesin değil.",
+            "carb_ingredients": "Besin tablosu yok. {{items}} içerdiği için karbonhidratı muhtemelen yüksek (içerik sırasına göre tahmin).",
+            "carb_unknown": "Besin tablosu okunamadı, karbonhidrat miktarı bilinmiyor.",
+            "dukan_caution": "{{items}} Dukan'ın protein ağırlıklı evreleriyle çelişebilir.",
+            "dukan_fat": "100 {{unit}} üründe {{fat}} g yağ var: Dukan düşük yağ ister.",
+            "dukan_ok": "Karbonhidratı ve yağı düşük.",
+            "sugar_added": "Eklenmiş şeker içeriyor: {{items}}.",
+            "sugar_measured_free": "100 {{unit}} üründe {{sugar}} g şeker var: şekersiz sınırının (0,5 g) altında.",
+            "sugar_measured_high": "Eklenmiş şeker yok ama 100 {{unit}} üründe {{sugar}} g doğal şeker var.",
+            "sugar_ok_ingredients": "İçerikte eklenmiş şeker yok.",
+            "sugar_dried_fruit": "Eklenmiş şeker yok ama {{items}} doğal şekerce zengin. Şeker değeri ölçülmedi.",
+            "sugar_unknown": "İçerik listesi tam okunamadı, eklenmiş şeker olup olmadığı kesin değil.",
+            "salt_low": "100 {{unit}} üründe {{salt}} g tuz var: düşük tuz sınırında.",
+            "salt_high": "100 {{unit}} üründe {{salt}} g tuz var: yüksek tuz sınırını ({{limit}} g) aşıyor.",
+            "salt_mid": "100 {{unit}} üründe {{salt}} g tuz var: orta düzey.",
+            "salt_ingredients": "Tuz kaynağı içeriyor ({{items}}), miktarı ölçülmedi.",
+            "salt_estimated_high": "Besin tablosu yok. Tahmine göre tuzu yüksek.",
+            "salt_unknown": "Besin tablosu okunamadı, tuz miktarı bilinmiyor.",
+            "excl_violated": "{{items}} içerdiği için {{diet}} beslenmeye uygun değil.",
+            "excl_caution": "{{items}}: kaynağı belirsiz, {{diet}} için etiketi ya da üreticiyi kontrol edin.",
+            "excl_ok": "İçeriklerde {{diet}} beslenmeye aykırı bir şey bulunmadı.",
+            "excl_ok_cert": "İçerikte engel bulunmadı. Sertifika bilgisi etiketten doğrulanamaz.",
+            "excl_unknown": "İçerik listesi tam okunamadı ya da bazı içeriklerin kaynağı belirlenemedi.",
+            "kosher_mix": "Et ve süt ürününü birlikte içeriyor.",
+            "lactose_claim": "Ürün laktozsuz olarak etiketlenmiş.",
+            "lactose_violated": "Laktoz içeriyor: {{items}}.",
+            "lactose_caution": "{{items}} az miktarda laktoz içerebilir.",
+            "med_caution": "{{items}}: Akdeniz tipi beslenmede sınırlanması önerilir.",
+            "med_satfat": "100 {{unit}} üründe {{satFat}} g doymuş yağ var: yüksek.",
+            "med_upf": "Ultra işlenmiş ürün (NOVA 4): Akdeniz tipi beslenmede sınırlanması önerilir.",
+            "med_ok": "Akdeniz tipi beslenmeyle çelişen bir bulgu yok.",
+            "raw_violated": "{{items}}: pişirilmiş ya da ısıl işlem görmüş.",
+            "raw_caution": "İşlenmiş ürün: çiğ beslenmeye uygunluğu etiketten doğrulanamaz.",
+            "raw_unknown": "Isıl işlem görüp görmediği etiketten anlaşılamıyor.",
+            "fodmap_caution": "{{items}} yüksek FODMAP içerebilir. Tolerans miktara bağlı.",
+            "fodmap_ok": "Bilinen yüksek FODMAP içerik bulunmadı.",
+            "allergen_violated": "{{allergen}} içeriyor: {{items}}.",
+            "allergen_statement": "Etikette {{allergen}} içerdiği beyan edilmiş.",
+            "allergen_trace": "Etikette eser miktarda {{allergen}} içerebileceği yazıyor.",
+            "allergen_gluten_ambiguous": "{{items}} glutenli tahıldan üretilmiş olabilir.",
+            "allergen_ok": "{{allergen}} içerik listesinde ve alerjen beyanında bulunmadı.",
+            "allergen_ok_non_eu": "{{allergen}} içerik listesinde bulunmadı. Bu alerjenin etikette beyanı zorunlu değil.",
+            "allergen_unknown": "İçerik listesi tam okunamadı: {{allergen}} olup olmadığı kesin değil.",
+            "life_infant_only_milk": "0-6 ay bebekler yalnız anne sütü ya da bebek maması tüketir.",
+            "life_formula": "Bebek maması olarak sınıflandırıldı.",
+            "life_honey_infant": "{{items}}: bal 1 yaş altında botulizm riski taşır.",
+            "life_alcohol": "{{items}}: alkol içeriyor.",
+            "life_caffeine": "{{items}}: kafein içeriyor.",
+            "life_energy_drink": "{{items}}: enerji içeceği bu yaş dönemi için önerilmez.",
+            "life_raw": "{{items}}: çiğ ya da pastörize edilmemiş ürün enfeksiyon riski taşır.",
+            "life_whole_nut": "{{items}}: boğulma riski.",
+            "life_mercury": "{{items}}: cıvası yüksek balık.",
+            "life_added_sugar_child": "{{items}}: küçük çocuklarda eklenmiş şeker önerilmez.",
+            "life_salt_child": "{{items}}: 1 yaş altında tuz eklenmesi önerilmez.",
+            "life_sweetener_child": "{{items}}: küçük çocuklarda tatlandırıcı önerilmez.",
+            "life_processed_meat": "{{items}}: işlenmiş et.",
+            "life_liver": "{{items}}: ciğer ürünleri hamilelikte yüksek A vitamini nedeniyle sınırlanmalı.",
+            "life_soft_cheese": "{{items}}: küflü ve yumuşak peynirler listeria riski taşır.",
+            "life_southampton": "{{items}}: AB'de \"çocuklarda dikkat ve etkinlik üzerinde olumsuz etkisi olabilir\" uyarısı zorunlu renklendirici.",
+            "life_high_sugar": "100 {{unit}} üründe {{sugar}} g şeker var: yüksek.",
+            "life_high_salt": "100 {{unit}} üründe {{salt}} g tuz var: yüksek.",
+            "life_ok": "Bu yaş dönemi için sakıncalı bir içerik bulunmadı.",
+            "life_unknown": "İçerik listesi tam okunamadı, yaş dönemi kuralları doğrulanamadı."
+        },
+        "summary": {
+            "satisfied": "Profilinizdeki bütün koşullar karşılanıyor.",
+            "more": "{{count}} bulgu daha var."
+        },
+        "family": {
+            "violated": "Ailede {{count}} kişi için uygun değil: {{names}}",
+            "caution": "Ailede {{count}} kişi için dikkat: {{names}}"
+        },
+        "hl": {
+            "high_sugar": "Şekeri yüksek: 100 {{unit}} üründe {{v}} g.",
+            "high_salt": "Tuzu yüksek: 100 {{unit}} üründe {{v}} g.",
+            "high_satfat": "Doymuş yağı yüksek: 100 {{unit}} üründe {{v}} g.",
+            "upf": "Ultra işlenmiş ürün (NOVA 4).",
+            "hazardous": "Düzenleyici kaygısı belgelenmiş katkı: {{items}}.",
+            "trans": "Kısmen hidrojenize yağ ya da trans yağ içeriyor.",
+            "sweetener": "Yapay tatlandırıcı içeriyor: {{items}}.",
+            "high_fiber": "Lif kaynağı: 100 {{unit}} üründe {{v}} g.",
+            "high_protein": "Protein yönünden zengin.",
+            "low_sugar": "Şekeri düşük: 100 {{unit}} üründe {{v}} g.",
+            "low_salt": "Tuzu düşük: 100 {{unit}} üründe {{v}} g.",
+            "no_additives": "Katkı maddesi içermiyor.",
+            "whole_grain": "Ana içeriği tam tahıl.",
+            "fruit_veg": "Meyve, sebze ve baklagil oranı yaklaşık %{{v}}.",
+            "estimated": "Besin tablosu okunamadı: ürün puanı tahmini değerlerle hesaplandı.",
+            "no_nutrition": "Besin tablosu okunamadı: beslenme niteliği hesaplanamadı."
+        },
+        "chip": {
+            "satisfied": "UYGUN",
+            "caution": "DİKKAT",
+            "violated": "UYGUN DEĞİL",
+            "unknown": "BİLİNMİYOR"
+        },
+        "note": {
+            "estimated": "Tahmini",
+            "legacy": "Eski yöntemle hesaplandı. Güncel sonuç için yeniden tarayın.",
+            "off_stale": "Bu kayıt birkaç yıldır güncellenmemiş. Paketteki bilgiyle karşılaştırın.",
+            "off_other_country": "Bu kayıt başka bir ülkedeki ürüne ait olabilir. Paketteki bilgiyle karşılaştırın.",
+            "nutrition_serving_unknown": "Besin tablosu porsiyon başına verilmiş ve porsiyon miktarı okunamadı.",
+            "nutrition_inconsistent": "Besin tablosundaki değerler birbiriyle tutarsız, tahmin olarak kullanıldı.",
+            "per_100": "100 {{unit}} için"
         }
     }
 }

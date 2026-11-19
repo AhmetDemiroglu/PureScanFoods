@@ -1,5 +1,5 @@
-import { DietType } from "./diets";
-import { AllergenType } from "./allergens";
+import type { DietType } from "./diets";
+import type { AllergenType } from "./allergens";
 
 // --- KESİN YASAKLAR / FORBIDDEN KEYWORDS ---
 export const DIET_FORBIDDEN_KEYWORDS: Record<DietType, string[]> = {

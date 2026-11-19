@@ -13,7 +13,7 @@ export interface GuruMessage {
 export interface ActiveProduct {
     name: string;
     brand: string;
-    score: number;
+    score: number | null;
     verdict: string;
     ingredients?: string[];
     analysisSummary?: string;
@@ -117,7 +117,7 @@ ${
     context.familyMembers && context.familyMembers.length > 0
         ? `
 === FAMILY MEMBERS ===
-${context.familyMembers.map((m: any) => `- ${m.name}: Diet=${m.diet || "None"}, Allergens=${m.allergens?.join(", ") || "None"}`).join("\n")}
+${context.familyMembers.map((m: any) => `- ${m.name}: Diet=${m.diet || "None"}, Allergens=${m.allergens?.join(", ") || "None"}, Life stage=${m.lifeStage || "ADULT"}`).join("\n")}
 `
         : ""
 }
@@ -129,10 +129,15 @@ ${
 User is discussing this product:
 - Name: ${context.activeProduct.name}
 - Brand: ${context.activeProduct.brand}
-- Safety Score: ${context.activeProduct.score}/100 (${context.activeProduct.verdict})
+- Product score (nutrition quality, processing, additives; NOT personal suitability): ${context.activeProduct.score ?? "unknown"}/100
+${context.activeProduct.verdict ? `- Verdict for the user's profile: ${context.activeProduct.verdict}` : ""}
 - Ingredients: ${context.activeProduct.ingredients?.slice(0, 10).join(", ") || "N/A"}
 ${context.activeProduct.additives && context.activeProduct.additives.length ? `- Additives detected (with risk): ${context.activeProduct.additives.map((a: any) => `${a.code || ""} ${a.name} [${a.risk}]`.trim()).join("; ")}` : ""}
-${context.activeProduct.analysisSummary ? `- Analysis summary: ${context.activeProduct.analysisSummary}` : ""}
+${context.activeProduct.analysisSummary ? `- Verified findings (from the app's analysis engine):\n${context.activeProduct.analysisSummary}` : ""}
+RULES FOR THIS PRODUCT:
+  → The verified findings above are the app's decision. Do NOT contradict them (never call a product suitable when a finding says not suitable or caution).
+  → If a finding is "unknown", say it cannot be determined from the label and explain why. Do not guess it either way.
+  → Estimated values are estimates: never present them as measured.
 `
         : ""
 }
