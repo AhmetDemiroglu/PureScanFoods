@@ -41,8 +41,9 @@ STEP 2 - INGREDIENTS (read every word, do not summarize, do not skip minor ingre
 - "additives": EVERY additive with its E-number when known and plain name (${targetLang}), even when written in words.
   "risk" is your general note only; the app uses its own database.
 - "processing": NOVA group (integer 1-4) with a ${targetLang} classification and short description.
-  nova_group 4 if any sweetener (incl. stevia), flavoring, colorant, emulsifier, or industrial ingredient
-  (maltodextrin, glucose syrup, modified starch, protein isolate). Citric acid, ascorbic acid alone do not make NOVA 4.
+  nova_group 4 if any sweetener (incl. stevia), artificial flavoring, colorant, emulsifier, or industrial ingredient
+  (maltodextrin, glucose syrup, modified starch, protein isolate). A single natural flavoring, citric acid or ascorbic acid
+  alone does not make NOVA 4.
 
 STEP 3 - NUTRITION TABLE (only what is printed, never guess):
 - "table_visible": true only if a nutrition table is visible and legible (or provided in the OpenFoodFacts context).

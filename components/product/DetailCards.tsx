@@ -8,6 +8,8 @@ import { useTheme } from "../../context/ThemeContext";
 import { useRouter } from "expo-router";
 import { getAdditiveInfo } from "../../constants/additives";
 import FullIngredientsSheet from "./FullIngredientsSheet";
+import { getScoreColor, formatScore } from "../../lib/scoreLevel";
+import type { NsComponent, ProductScore } from "../../lib/engine";
 
 if (Platform.OS === 'android') {
     if (UIManager.setLayoutAnimationEnabledExperimental) {
@@ -18,9 +20,17 @@ if (Platform.OS === 'android') {
 interface DetailCardsProps {
     data: any;
     additives?: any[]; // zenginleştirilmiş katkılar (verilmezse data.details.additives)
+    /** Ürün puanının dökümü: verilirse "Puan nasıl hesaplandı" kartı çizilir. */
+    score?: ProductScore;
+    /** İçerik başına işaretlenme nedenleri: verilirse çipler dokunulabilir olur. */
+    ingredientNotes?: string[][];
+    /** Etiketteki alerjen beyanları (çevrilmiş adlar): içindekiler kartında ayrı satırlarda gösterilir. */
+    statements?: { contains: string[]; mayContain: string[] };
+    /** "g" ya da "ml": besin değerlerinin 100 birimlik tabanı. */
+    unit?: string;
 }
 
-export default function DetailCards({ data, additives }: DetailCardsProps) {
+export default function DetailCards({ data, additives, score, ingredientNotes, statements, unit = "g" }: DetailCardsProps) {
     const { t } = useTranslation();
     const router = useRouter();
     const { colors, isDark } = useTheme();
@@ -29,6 +39,35 @@ export default function DetailCards({ data, additives }: DetailCardsProps) {
 
     const [expandedSection, setExpandedSection] = useState<string | null>("ingredients");
     const [showFullIngredients, setShowFullIngredients] = useState(false);
+    const [selectedIng, setSelectedIng] = useState<number | null>(null);
+
+    // Döküm satırı: bileşenin girdisi ve aldığı puan. Sayılar motordan gelir, burada hesap yapılmaz.
+    const round1 = (v: number) => Math.round(v * 10) / 10;
+    const componentValue = (c: NsComponent): string => {
+        if (c.key === "sweetener") return c.value ? t("engine.score.present") : "-";
+        if (c.key === "energy" || c.key === "satEnergy") return `${Math.round(c.value / 4.184)} kcal`;
+        if (c.key === "fruitVeg" || c.key === "satRatio") return `%${Math.round(c.value)}`;
+        return `${round1(c.value)} g`;
+    };
+    const renderComponent = (c: NsComponent, i: number) => {
+        const active = c.counted && c.points > 0;
+        const color = !active ? colors.gray[400] : c.kind === "neg" ? colors.error : colors.success;
+        return (
+            <View key={`${c.key}-${i}`} style={styles.scoreRow}>
+                <Text style={styles.scoreLabel} numberOfLines={1}>{t(`engine.score.${c.key}`)}</Text>
+                <Text style={styles.scoreValue} numberOfLines={1}>{componentValue(c)}</Text>
+                <Text style={[styles.scorePoints, { color }]} numberOfLines={1}>
+                    {c.counted ? `${c.kind === "neg" ? "-" : "+"}${c.points}/${c.max}` : t("engine.score.not_counted")}
+                </Text>
+            </View>
+        );
+    };
+    const renderAdjust = (label: string, value: number, key: string) => (
+        <View key={key} style={styles.scoreRow}>
+            <Text style={[styles.scoreLabel, { flex: 1 }]} numberOfLines={2}>{label}</Text>
+            <Text style={[styles.scorePoints, { color: value < 0 ? colors.error : colors.gray[500] }]}>{value > 0 ? `+${value}` : value}</Text>
+        </View>
+    );
     const fullIngredientsText = data.details?.ingredients_full_text || "";
 
     const rawAdditives = additives ?? data.details?.additives ?? [];
@@ -71,6 +110,54 @@ export default function DetailCards({ data, additives }: DetailCardsProps) {
     return (
         <View style={styles.container}>
 
+            {/* PUAN DÖKÜMÜ: hangi kalem kaç puan götürdü, hangisi geri aldı */}
+            {score && (
+                <View style={styles.card}>
+                    {renderHeader(t("engine.score.title"), "calculator", "score")}
+                    {expandedSection === "score" && (
+                        <View style={styles.cardBody}>
+                            {score.nutriscore && score.parts.nutrition != null ? (
+                                <>
+                                    <View style={styles.infoBox}>
+                                        <Text upper style={styles.infoLabel}>{t("engine.score.nutrition", { grade: score.nutriscore.grade })}</Text>
+                                        <Text style={styles.infoDesc}>{t(`engine.score.source_${score.dataSource}`, { unit })}</Text>
+                                        {score.nutriscore.group !== "general" && score.nutriscore.group !== "water" && (
+                                            <Text style={styles.infoDesc}>{t(`engine.score.group_${score.nutriscore.group}`)}</Text>
+                                        )}
+                                    </View>
+                                    {score.nutriscore.components.some((c) => c.kind === "neg") && (
+                                        <>
+                                            <Text upper style={[styles.subTitle, { color: colors.error }]}>{t("engine.score.minus")}</Text>
+                                            {score.nutriscore.components.filter((c) => c.kind === "neg").map(renderComponent)}
+                                            <View style={{ height: 12 }} />
+                                            <Text upper style={[styles.subTitle, { color: colors.success }]}>{t("engine.score.plus")}</Text>
+                                            {score.nutriscore.components.filter((c) => c.kind === "pos").map(renderComponent)}
+                                            <View style={styles.divider} />
+                                        </>
+                                    )}
+                                    <View style={styles.scoreRow}>
+                                        <Text style={[styles.scoreLabel, { flex: 1 }]}>{t("engine.score.base")}</Text>
+                                        <Text style={[styles.scorePoints, { color: colors.gray[600] }]}>{score.parts.nutrition}</Text>
+                                    </View>
+                                    {score.nova != null && renderAdjust(t("engine.score.nova", { group: score.nova }), score.parts.nova, "nova")}
+                                    {score.parts.additives !== 0 && renderAdjust(t("engine.score.additives", { items: [...score.hazardous, ...score.caution].join(", ") }), score.parts.additives, "additives")}
+                                    {score.parts.transFat !== 0 && renderAdjust(t("engine.score.trans"), score.parts.transFat, "trans")}
+                                    <View style={styles.divider} />
+                                    <View style={styles.scoreRow}>
+                                        <Text style={[styles.scoreLabel, { flex: 1, fontWeight: '800', color: colors.secondary }]}>{t("engine.score.final")}</Text>
+                                        <Text style={[styles.scorePoints, { fontSize: 15, color: getScoreColor(score.score) }]}>{formatScore(score.score)}/100</Text>
+                                    </View>
+                                </>
+                            ) : (
+                                <View style={styles.infoBox}>
+                                    <Text style={styles.infoDesc}>{t(score.confidence === "legacy" ? "engine.score.legacy" : "engine.score.source_none")}</Text>
+                                </View>
+                            )}
+                        </View>
+                    )}
+                </View>
+            )}
+
             {/* INGREDIENTS KISMI */}
             <View style={styles.card}>
                 {renderHeader(t("results.ingredients"), "list", "ingredients", data.details?.ingredients?.length)}
@@ -78,10 +165,16 @@ export default function DetailCards({ data, additives }: DetailCardsProps) {
                     <View style={styles.cardBody}>
                         <View style={styles.tagsContainer}>
                             {data.details?.ingredients?.map((ing: any, i: number) => (
-                                <View key={i} style={[
+                                <TouchableOpacity
+                                    key={i}
+                                    disabled={!ingredientNotes}
+                                    activeOpacity={0.7}
+                                    onPress={() => setSelectedIng(selectedIng === i ? null : i)}
+                                    style={[
                                     styles.tag,
                                     ing.riskLevel === 'High' ? styles.tagDanger :
-                                        ing.riskLevel === 'Medium' ? styles.tagWarning : styles.tagSuccess
+                                        ing.riskLevel === 'Medium' ? styles.tagWarning : styles.tagSuccess,
+                                    selectedIng === i && styles.tagSelected,
                                 ]}>
                                     <Text style={[
                                         styles.tagText,
@@ -90,9 +183,28 @@ export default function DetailCards({ data, additives }: DetailCardsProps) {
                                     ]}>
                                         {ing.display_name || ing.name}
                                     </Text>
-                                </View>
+                                </TouchableOpacity>
                             ))}
                         </View>
+                        {/* Dokunulan içeriğin neden işaretlendiği (ya da bulgu olmadığı) */}
+                        {ingredientNotes && selectedIng != null && data.details?.ingredients?.[selectedIng] && (
+                            <View style={styles.infoBox}>
+                                <Text style={styles.infoValue}>{data.details.ingredients[selectedIng].display_name || data.details.ingredients[selectedIng].name}</Text>
+                                {(ingredientNotes[selectedIng]?.length ? ingredientNotes[selectedIng] : [t("engine.ing.none")]).map((note, k) => (
+                                    <Text key={k} style={styles.infoDesc}>{note}</Text>
+                                ))}
+                            </View>
+                        )}
+                        {!!statements && (statements.contains.length > 0 || statements.mayContain.length > 0) && (
+                            <View style={styles.infoBox}>
+                                {statements.contains.length > 0 && (
+                                    <Text style={styles.infoDesc}>{t("engine.statements.contains", { items: statements.contains.join(", ") })}</Text>
+                                )}
+                                {statements.mayContain.length > 0 && (
+                                    <Text style={styles.infoDesc}>{t("engine.statements.may_contain", { items: statements.mayContain.join(", ") })}</Text>
+                                )}
+                            </View>
+                        )}
                         {!!fullIngredientsText && (
                             <TouchableOpacity style={styles.fullIngBtn} onPress={() => setShowFullIngredients(true)} activeOpacity={0.7}>
                                 <Ionicons name="information-circle-outline" size={15} color={colors.primary} />
@@ -278,6 +390,11 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 12,
         fontWeight: '600',
     },
+    tagSelected: { borderWidth: 2 },
+    scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
+    scoreLabel: { flex: 1.3, fontSize: 13, color: colors.gray[600] },
+    scoreValue: { flex: 1, fontSize: 12, color: colors.gray[500], textAlign: 'right' },
+    scorePoints: { minWidth: 62, fontSize: 13, fontWeight: '700', textAlign: 'right' },
     tagSuccess: { backgroundColor: isDark ? "rgba(22,163,74,0.20)" : '#F0FDF4', borderColor: isDark ? "rgba(34,197,94,0.45)" : '#BBF7D0' },
     tagTextSuccess: { color: isDark ? '#86EFAC' : '#15803D' },
     tagWarning: { backgroundColor: isDark ? "rgba(217,119,6,0.20)" : '#FFFBEB', borderColor: isDark ? "rgba(251,191,36,0.45)" : '#FDE68A' },

@@ -58,7 +58,11 @@ export function computeProductScore(f: ProductFacts): ProductScore {
             fruitVeg: fv,
             sweetener,
         });
-        nutrition = nutriScoreTo100(nutriscore);
+        // Tahmini değerlerle bant içi konum güvenilir değil (aynı ürün taramadan taramaya 31 / 34 çıkıyordu):
+        // tahminde puan sınıfın orta değerine sabitlenir. Ölçülmüş veride bant içi konum korunur.
+        nutrition = confidence === "estimated" && nutriscore.group !== "water"
+            ? Math.round((CLASS_BANDS[nutriscore.grade][0] + CLASS_BANDS[nutriscore.grade][1]) / 2)
+            : nutriScoreTo100(nutriscore);
     }
 
     // İşlenmişlik
@@ -104,5 +108,8 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         hazardous,
         caution,
         breakdown,
+        dataSource: confidence === "unknown" || confidence === "legacy"
+            ? "none"
+            : confidence === "estimated" ? "estimate" : (CORE.some((k) => v[k]?.source === "off") ? "off" : "label"),
     };
 }

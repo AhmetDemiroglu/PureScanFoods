@@ -1124,6 +1124,50 @@
             "nutrition_serving_unknown": "La tabla nutricional es por porción y no se pudo leer el tamaño de la porción.",
             "nutrition_inconsistent": "Los valores nutricionales son incoherentes y se usaron como estimación.",
             "per_100": "por 100 {{unit}}"
+        },
+        "ing": {
+            "added_sugar": "Fuente de azúcar añadido.",
+            "palm_oil": "Aceite de palma: alto en grasa saturada.",
+            "sweetener": "Edulcorante artificial.",
+            "processed_meat": "Carne procesada.",
+            "hydrogenated": "Grasa parcialmente hidrogenada: fuente de grasa trans.",
+            "none": "Sin hallazgos para este ingrediente."
+        },
+        "score": {
+            "title": "Cómo se calculó la puntuación",
+            "nutrition": "Calidad nutricional (Nutri-Score {{grade}})",
+            "minus": "Bajan la puntuación",
+            "plus": "Suben la puntuación",
+            "energy": "Energía",
+            "satEnergy": "Energía de saturadas",
+            "sugar": "Azúcar",
+            "satFat": "Grasa saturada",
+            "satRatio": "Proporción de saturadas",
+            "salt": "Sal",
+            "sweetener": "Edulcorante",
+            "protein": "Proteína",
+            "fiber": "Fibra",
+            "fruitVeg": "Frutas, verduras, legumbres",
+            "not_counted": "no cuenta",
+            "base": "Puntuación nutricional",
+            "nova": "Procesamiento (NOVA {{group}})",
+            "additives": "Riesgo de aditivos ({{items}})",
+            "trans": "Grasa trans",
+            "final": "Puntuación del producto",
+            "present": "sí",
+            "source_off": "Valores nutricionales: registro de OpenFoodFacts (por 100 {{unit}}).",
+            "source_label": "Valores nutricionales: tabla del envase (por 100 {{unit}}).",
+            "source_estimate": "Valores nutricionales estimados: no se pudo leer la tabla.",
+            "source_none": "Sin tabla nutricional: no se pudo calcular la puntuación nutricional.",
+            "group_fat_nut": "Puntuado con la regla de frutos secos y grasas.",
+            "group_beverage": "Puntuado con la regla de bebidas.",
+            "group_cheese": "Puntuado con la regla de quesos.",
+            "group_red_meat": "Puntuado con la regla de carne roja.",
+            "legacy": "Este registro se puntuó con el método anterior, sin desglose. Vuelve a escanear."
+        },
+        "statements": {
+            "contains": "Alérgenos declarados en la etiqueta: {{items}}",
+            "may_contain": "Puede contener trazas de: {{items}}"
         }
     }
 }

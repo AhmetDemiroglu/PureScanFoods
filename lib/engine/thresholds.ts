@@ -20,6 +20,11 @@ export const CONSISTENCY = {
     energyMinKcal: 40,     // bunun altındaki enerjilerde oran denetimi yapılmaz (çok küçük sayılar)
 };
 
+/* ───────────── Kuruyemiş ağırlıklı ürün (TASARIM SEÇİMİ) ───────────── */
+// İlk içeriği kuruyemiş ya da tohum olan ve (oran yazıyorsa) en az bu kadarını içeren ürün "yağ, kuruyemiş, tohum"
+// kümesinde puanlanır.
+export const NUT_BASED_MIN_PERCENT = 40;
+
 /* ───────────── OpenFoodFacts kayıt eskiliği (TASARIM SEÇİMİ) ───────────── */
 export const OFF_STALE_YEARS = 3;
 

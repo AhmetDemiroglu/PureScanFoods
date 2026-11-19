@@ -1124,6 +1124,50 @@
             "nutrition_serving_unknown": "The nutrition table is per serving and the serving size could not be read.",
             "nutrition_inconsistent": "The nutrition values are inconsistent and were used as estimates.",
             "per_100": "per 100 {{unit}}"
+        },
+        "ing": {
+            "added_sugar": "Source of added sugar.",
+            "palm_oil": "Palm oil: high in saturated fat.",
+            "sweetener": "Artificial sweetener.",
+            "processed_meat": "Processed meat.",
+            "hydrogenated": "Partially hydrogenated fat: a source of trans fat.",
+            "none": "No finding for this ingredient."
+        },
+        "score": {
+            "title": "How the score was calculated",
+            "nutrition": "Nutritional quality (Nutri-Score {{grade}})",
+            "minus": "Lowers the score",
+            "plus": "Raises the score",
+            "energy": "Energy",
+            "satEnergy": "Energy from saturates",
+            "sugar": "Sugar",
+            "satFat": "Saturated fat",
+            "satRatio": "Saturated fat share",
+            "salt": "Salt",
+            "sweetener": "Sweetener",
+            "protein": "Protein",
+            "fiber": "Fibre",
+            "fruitVeg": "Fruit, vegetables, legumes",
+            "not_counted": "not counted",
+            "base": "Nutrition score",
+            "nova": "Processing (NOVA {{group}})",
+            "additives": "Additive risk ({{items}})",
+            "trans": "Trans fat",
+            "final": "Product score",
+            "present": "present",
+            "source_off": "Nutrition values: OpenFoodFacts record (per 100 {{unit}}).",
+            "source_label": "Nutrition values: table on the package (per 100 {{unit}}).",
+            "source_estimate": "Nutrition values are estimated: the table could not be read.",
+            "source_none": "No nutrition table: the nutrition score could not be calculated.",
+            "group_fat_nut": "Scored with the nuts and fats rule.",
+            "group_beverage": "Scored with the beverage rule.",
+            "group_cheese": "Scored with the cheese rule.",
+            "group_red_meat": "Scored with the red meat rule.",
+            "legacy": "This record was scored with the old method, no breakdown. Scan again."
+        },
+        "statements": {
+            "contains": "Allergens declared on the label: {{items}}",
+            "may_contain": "May contain traces of: {{items}}"
         }
     }
 }

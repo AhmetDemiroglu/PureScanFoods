@@ -79,13 +79,31 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     if (product.confidence === "estimated") cons.push(t("engine.hl.estimated"));
     if (product.confidence === "unknown") cons.push(t("engine.hl.no_nutrition"));
 
-    /* İçerik risk etiketi (ekrandaki çipler): profil ihlali ve katkı riskinden */
-    const ownerEvidence = new Set((owner?.rules || []).filter((r) => r.verdict === "violated").flatMap((r) => r.evidence));
-    const ownerCaution = new Set((owner?.rules || []).filter((r) => r.verdict === "caution").flatMap((r) => r.evidence));
+    /* İçerik risk etiketi ve nedeni (ekrandaki çipler): profil kuralları ve ürün bulgularından */
+    const TAG_NOTE: Partial<Record<string, string>> = {
+        added_sugar: "added_sugar", palm_oil: "palm_oil", sweetener_artificial: "sweetener",
+        processed_meat: "processed_meat", hydrogenated_partial: "hydrogenated",
+    };
+    const ownerRules = (owner?.rules || []).filter((r) => r.verdict === "violated" || r.verdict === "caution");
+    const ingredientNotes: string[][] = [];
     const ingredientRisk = f.ingredients.map((i) => {
-        if (ownerEvidence.has(i.name) || i.tags.includes("hydrogenated_partial")) return "High" as const;
-        if (ownerCaution.has(i.name) || i.tags.some((tg) => ["added_sugar", "palm_oil", "sweetener_artificial", "processed_meat"].includes(tg))) return "Medium" as const;
-        return "Safe" as const;
+        const notes: string[] = [];
+        let level: "High" | "Medium" | "Safe" = "Safe";
+        for (const r of ownerRules) {
+            if (!r.evidence.includes(i.name)) continue;
+            notes.push(r.message);
+            if (r.verdict === "violated") level = "High";
+            else if (level !== "High") level = "Medium";
+        }
+        for (const tg of i.tags) {
+            const key = TAG_NOTE[tg];
+            if (!key) continue;
+            notes.push(t(`engine.ing.${key}`));
+            if (tg === "hydrogenated_partial") level = "High";
+            else if (level !== "High") level = "Medium";
+        }
+        ingredientNotes.push(Array.from(new Set(notes)));
+        return level;
     });
 
     /* Asistana giden özet: aynı bulgular */
@@ -107,6 +125,7 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
         badges: Array.from(new Set(badges)),
         highlights: { pros, cons },
         ingredientRisk,
+        ingredientNotes,
         quality: f.quality,
         assistantSummary: lines.join("\n"),
     };

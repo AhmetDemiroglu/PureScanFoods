@@ -1124,6 +1124,50 @@
             "nutrition_serving_unknown": "Besin tablosu porsiyon başına verilmiş ve porsiyon miktarı okunamadı.",
             "nutrition_inconsistent": "Besin tablosundaki değerler birbiriyle tutarsız, tahmin olarak kullanıldı.",
             "per_100": "100 {{unit}} için"
+        },
+        "ing": {
+            "added_sugar": "Eklenmiş şeker kaynağı.",
+            "palm_oil": "Palm yağı: doymuş yağı yüksek.",
+            "sweetener": "Yapay tatlandırıcı.",
+            "processed_meat": "İşlenmiş et.",
+            "hydrogenated": "Kısmen hidrojenize yağ: trans yağ kaynağı.",
+            "none": "Bu içerik için bir bulgu yok."
+        },
+        "score": {
+            "title": "Puan nasıl hesaplandı",
+            "nutrition": "Beslenme niteliği (Nutri-Score {{grade}})",
+            "minus": "Puan düşürenler",
+            "plus": "Puan kazandıranlar",
+            "energy": "Enerji",
+            "satEnergy": "Doymuş yağ enerjisi",
+            "sugar": "Şeker",
+            "satFat": "Doymuş yağ",
+            "satRatio": "Doymuş yağ oranı",
+            "salt": "Tuz",
+            "sweetener": "Tatlandırıcı",
+            "protein": "Protein",
+            "fiber": "Lif",
+            "fruitVeg": "Meyve, sebze, baklagil",
+            "not_counted": "sayılmadı",
+            "base": "Beslenme puanı",
+            "nova": "İşlenmişlik (NOVA {{group}})",
+            "additives": "Katkı riski ({{items}})",
+            "trans": "Trans yağ",
+            "final": "Ürün puanı",
+            "present": "var",
+            "source_off": "Besin değerleri: OpenFoodFacts kaydı (100 {{unit}}).",
+            "source_label": "Besin değerleri: paketteki tablo (100 {{unit}}).",
+            "source_estimate": "Besin değerleri tahmini: paketteki tablo okunamadı.",
+            "source_none": "Besin tablosu yok: beslenme puanı hesaplanamadı.",
+            "group_fat_nut": "Kuruyemiş ve yağ ürünleri kuralıyla puanlandı.",
+            "group_beverage": "İçecek kuralıyla puanlandı.",
+            "group_cheese": "Peynir kuralıyla puanlandı.",
+            "group_red_meat": "Kırmızı et kuralıyla puanlandı.",
+            "legacy": "Bu kayıt eski yöntemle puanlandı, döküm yok. Yeniden tarayın."
+        },
+        "statements": {
+            "contains": "Etikette beyan edilen alerjenler: {{items}}",
+            "may_contain": "Eser miktarda içerebilir: {{items}}"
         }
     }
 }

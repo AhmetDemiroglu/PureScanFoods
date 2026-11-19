@@ -73,6 +73,13 @@ export const TAG_TERMS: Partial<Record<IngredientTag, string[]>> = {
         "meyve suyu", "elma suyu", "portakal suyu", "üzüm suyu",
         "zumo", "jugo", "zumo de manzana", "jugo de naranja",
     ],
+    nut: [
+        "almond", "hazelnut", "walnut", "cashew", "pistachio", "pecan", "macadamia", "brazil nut", "pine nut",
+        "badem", "fındık", "ceviz", "kaju", "antep fıstığı", "çam fıstığı",
+        "almendra", "avellana", "nuez", "anacardo", "pistacho", "piñón",
+    ],
+    peanut: ["peanut", "groundnut", "yer fıstığı", "cacahuete", "maní"],
+    seed: ["sesame", "tahini", "sunflower seed", "pumpkin seed", "flaxseed", "linseed", "chia", "susam", "tahin", "ay çekirdeği", "kabak çekirdeği", "keten tohumu", "sésamo", "semilla"],
     legume: [
         "bean", "lentil", "chickpea", "pea", "soy", "soya", "soybean", "lupin",
         "fasulye", "mercimek", "nohut", "bezelye", "barbunya", "bakla",
@@ -174,6 +181,7 @@ const TAG_EXCEPTIONS: Partial<Record<IngredientTag, string[]>> = {
     ],
     meat: ["meat-free", "meatless", "etsiz", "sin carne", "coconut meat", "hindistan cevizi eti"],
     gluten_grain: ["buckwheat", "buck wheat", "karabuğday", "trigo sarraceno", "maltodextrin", "maltodekstrin", "gluten free oat", "glutensiz yulaf"],
+    nut: ["nutmeg", "nuez moscada", "coconut", "hindistan cevizi", "küçük hindistan cevizi", "nut oil", "fındık yağı", "ceviz yağı"],
     legume: ["cocoa bean", "coffee bean", "vanilla bean", "kakao çekirdeği", "kahve çekirdeği", "grano de cacao", "grano de café", "vaina de vainilla"],
     refined_grain: ["pan-fried", "pan fried"],
 };

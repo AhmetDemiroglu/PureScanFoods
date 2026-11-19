@@ -3,7 +3,7 @@
 import type { AllergenType } from "../allergens";
 import { getAdditiveInfo } from "../../constants/additives";
 import {
-    CONSISTENCY, ENGINE_VERSION, KCAL_PER_G, KJ_PER_KCAL, OFF_STALE_YEARS, SALT_PER_SODIUM,
+    CONSISTENCY, ENGINE_VERSION, KCAL_PER_G, KJ_PER_KCAL, NUT_BASED_MIN_PERCENT, OFF_STALE_YEARS, SALT_PER_SODIUM,
 } from "./thresholds";
 import {
     INGREDIENT_TAGS, ORIGINS, PRODUCT_CATEGORIES,
@@ -236,19 +236,42 @@ function nsGroupFor(cat: ProductCategory): NsGroup {
 }
 
 /* ───────────── NOVA ───────────── */
+const ARTIFICIAL_FLAVOR_TERMS = [
+    "artificial flavor", "artificial flavour", "artificial flavoring", "artificial flavouring", "nature-identical",
+    "vanillin", "ethyl vanillin", "yapay aroma", "doğaya özdeş", "vanilin", "etil vanilin",
+    "aroma artificial", "saborizante artificial", "vainillina",
+];
 const COSMETIC_CATEGORIES = new Set(["sweetener", "colorant", "emulsifier", "flavor_enhancer"]);
 
-function computeNova(ai: any, off: any, ingredients: IngredientFact[], additives: string[], fullText: string): ProductFacts["nova"] {
-    const offNova = num(off?.nova_group);
-    if (offNova != null && offNova >= 1 && offNova <= 4) return { group: Math.round(offNova) as 1 | 2 | 3 | 4, source: "off" };
-    const markerTag = ingredients.some((i) => i.tags.some((t) => ["sweetener_artificial", "sweetener_polyol", "stevia", "flavoring", "colorant", "emulsifier", "maltodextrin", "modified_starch", "protein_isolate"].includes(t)));
+/** Kodun bulabildiği NOVA 4 işareti var mı (içerik etiketleri, katkı kategorisi, içerik metni). */
+function hasUpfMarker(ingredients: IngredientFact[], additives: string[], fullText: string): boolean {
+    // Aroma tek başına NOVA 4 işareti DEĞİL (TASARIM SEÇİMİ, 2026-11-19): doğal vanilya aroması gibi tek bir aroma
+    // sade bir ürünü ultra işlenmiş saydırıyordu. Yalnız açıkça yapay aroma işaret sayılır.
+    const markerTag = ingredients.some((i) => i.tags.some((t) => ["sweetener_artificial", "sweetener_polyol", "stevia", "colorant", "emulsifier", "maltodextrin", "modified_starch", "protein_isolate"].includes(t)))
+        || ingredients.some((i) => ARTIFICIAL_FLAVOR_TERMS.some((term) => hasTerm(fold(`${i.tech} ${i.name}`), term)));
     const markerAdditive = additives.some((c) => COSMETIC_CATEGORIES.has(String(getAdditiveInfo(c)?.category)));
     const ft = fold(fullText);
-    const markerText = UPF_MARKER_TERMS.some((t) => hasTerm(ft, t));
+    return markerTag || markerAdditive || UPF_MARKER_TERMS.some((t) => hasTerm(ft, t));
+}
+
+/**
+ * NOVA: işaret varsa 4 (yalnız YÜKSELTİR: OpenFoodFacts kaydı 3 dese de lesitin ya da vanilin varsa 4).
+ * İşaret yoksa OFF değeri; o da yoksa yapay zekanın değeri, en çok 3 (NOVA 4 kanıtlanabilir işaret ister).
+ */
+function computeNova(ai: any, off: any, ingredients: IngredientFact[], additives: string[], fullText: string): ProductFacts["nova"] {
+    if (hasUpfMarker(ingredients, additives, fullText)) return { group: 4, source: "markers" };
+    const offNova = num(off?.nova_group);
+    if (offNova != null && offNova >= 1 && offNova <= 4) return { group: Math.round(offNova) as 1 | 2 | 3 | 4, source: "off" };
     const aiNova = num(ai?.details?.processing?.nova_group);
     const aiGroup = aiNova != null && aiNova >= 1 && aiNova <= 4 ? (Math.round(aiNova) as 1 | 2 | 3 | 4) : null;
-    if (markerTag || markerAdditive || markerText) return { group: 4, source: "markers" };
-    return aiGroup ? { group: aiGroup, source: "ai" } : { group: null, source: null };
+    return aiGroup ? { group: Math.min(aiGroup, 3) as 1 | 2 | 3, source: "ai" } : { group: null, source: null };
+}
+
+/** Kuruyemiş ağırlıklı ürün mü (ilk içerik kuruyemiş ya da tohum; oran yazıyorsa en az NUT_BASED_MIN_PERCENT). */
+function isNutBased(ingredients: IngredientFact[]): boolean {
+    const first = ingredients.find((i) => i.parent == null);
+    return !!first && first.tags.some((tg) => tg === "nut" || tg === "peanut" || tg === "seed")
+        && (first.percent == null || first.percent >= NUT_BASED_MIN_PERCENT);
 }
 
 /* ───────────── İçerikler ───────────── */
@@ -307,7 +330,10 @@ export function buildFacts({ ai, off, method, region, now, extraStatements }: Bu
 
     const aiCat = str(ai?.product?.category);
     const category: ProductCategory = categoryFromOff(off?.categories_tags) ?? (CATEGORY_SET.has(aiCat) ? (aiCat as ProductCategory) : "general");
-    const nsGroup = nsGroupFor(category);
+    // Kuruyemiş ezmeleri ve kuruyemiş ağırlıklı kremalar (ilk içerik kuruyemiş ya da tohum, etikette oranı yazıyorsa
+    // en az %40) Nutri-Score'un "yağ, kuruyemiş, tohum" kümesinde puanlanır. Küme tanımı işlenmiş kuruyemişi kapsar
+    // (2022 raporu, HS 2008). %40 eşiği TASARIM SEÇİMİ: şekeri ilk sırada olan kremalar (ör. kakaolu fındık kreması) girmez.
+    const nsGroup = category === "general" && isNutBased(ingredients) ? "fat_nut" : nsGroupFor(category);
     const isBeverage = nsGroup === "beverage" || nsGroup === "water";
 
     const nutrition = buildNutrition(ai, off, isBeverage, quality);
@@ -448,6 +474,14 @@ export function migrateLegacy(data: any): ProductFacts {
 /** Sonuç verisinden facts: yeni kayıtta saklı olanı, eskisinde geçiş sonucunu döner. */
 export function factsOf(data: any): ProductFacts {
     const f = data?.facts;
-    if (f && typeof f === "object" && typeof f.v === "number" && f.v >= 4 && Array.isArray(f.ingredients)) return f as ProductFacts;
+    if (f && typeof f === "object" && typeof f.v === "number" && f.v >= 4 && Array.isArray(f.ingredients)) {
+        // Kayıtlı facts'in türetilmiş alanları güncel kuralla yeniden hesaplanır: motor düzeltmeleri eski taramalara da yansır.
+        const stored = f as ProductFacts;
+        const nova: ProductFacts["nova"] = hasUpfMarker(stored.ingredients, stored.additives || [], stored.fullText || "")
+            ? { group: 4, source: "markers" }
+            : stored.nova?.source === "markers" ? { group: 3, source: "ai" } : stored.nova;
+        const nsGroup = stored.category === "general" ? (isNutBased(stored.ingredients) ? "fat_nut" : "general") : stored.nsGroup;
+        return { ...stored, nova, nsGroup };
+    }
     return migrateLegacy(data);
 }

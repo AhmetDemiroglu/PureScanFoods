@@ -123,12 +123,25 @@ export interface FamilyMemberRef { id: string; name: string; profile: ProfileInp
 /* ───────────── Ürün puanı ───────────── */
 export type Confidence = "measured" | "estimated" | "unknown" | "legacy";
 
+export type NsComponentKey = "energy" | "satEnergy" | "sugar" | "satFat" | "satRatio" | "salt" | "sweetener" | "protein" | "fiber" | "fruitVeg";
+export interface NsComponent {
+    key: NsComponentKey;
+    kind: "neg" | "pos";
+    /** Bileşenin girdisi (kJ, g ya da %); tatlandırıcıda 1/0. */
+    value: number;
+    points: number;
+    max: number;
+    /** false: bu bileşen kural gereği toplanmadı (ör. olumsuz puan yüksekken protein). */
+    counted: boolean;
+}
+
 export interface NutriScoreResult {
     group: NsGroup;
     points: number;
     grade: "A" | "B" | "C" | "D" | "E";
     negative: number;
     positive: number;
+    components: NsComponent[];
 }
 
 export interface ProductScore {
@@ -140,6 +153,8 @@ export interface ProductScore {
     hazardous: string[];
     caution: string[];
     breakdown: string;
+    /** Besin değerlerinin kaynağı: ekrandaki "veri kaynağı" satırı için. */
+    dataSource: "off" | "label" | "estimate" | "none";
 }
 
 export interface Decision {
@@ -151,6 +166,8 @@ export interface Decision {
     badges: string[];
     highlights: { pros: string[]; cons: string[] };
     ingredientRisk: ("High" | "Medium" | "Low" | "Safe")[];
+    /** İçerik başına işaretlenme nedenleri (çipe dokununca gösterilir). Boş dizi: bulgu yok. */
+    ingredientNotes: string[][];
     quality: QualityNote[];
     assistantSummary: string;
 }

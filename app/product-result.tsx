@@ -718,7 +718,17 @@ export default function ProductResultScreen() {
                 {/* Detailed Analysis */}
                 <View {...detailsTarget} style={styles.detailZone}>
                     <Text variant="display" style={styles.sectionTitle} numberOfLines={1}>{t("results.detailedHeading", { defaultValue: "Detaylı analiz" })}</Text>
-                    <DetailCards data={cardData} additives={enrichedAdditives} />
+                    <DetailCards
+                        data={cardData}
+                        additives={enrichedAdditives}
+                        score={decision.product}
+                        ingredientNotes={decision.ingredientNotes}
+                        statements={{
+                            contains: facts.statements.contains.map((a) => t(`allergens.${a}`)),
+                            mayContain: facts.statements.mayContain.map((a) => t(`allergens.${a}`)),
+                        }}
+                        unit={facts.nutrition.basis === "per100ml" ? "ml" : "g"}
+                    />
                 </View>
 
                 {/* Disclaimer */}

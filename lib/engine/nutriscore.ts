@@ -2,7 +2,7 @@
 //  - "Update of the Nutri-Score algorithm", 2022 (genel yiyecek, peynir, kırmızı et, yağ-kuruyemiş-tohum)
 //  - "Update of the Nutri-Score algorithm for beverages", 2023 (içecek, su)
 // Eşikler "> değer" biçimindedir: değer eşiği AŞARSA o puan verilir.
-import type { NsGroup, NutriScoreResult } from "./types";
+import type { NsComponent, NsGroup, NutriScoreResult } from "./types";
 
 export interface NsInput {
     energyKj: number;
@@ -64,35 +64,63 @@ export function gradeFor(points: number, set: "food" | "fat_nut" | "beverage"): 
     return "E";
 }
 
+const C = (key: NsComponent["key"], kind: "neg" | "pos", value: number, points: number, max: number, counted = true): NsComponent =>
+    ({ key, kind, value, points, max, counted });
+
+function finish(group: NsGroup, components: NsComponent[], set: "food" | "fat_nut" | "beverage"): NutriScoreResult {
+    const sum = (kind: "neg" | "pos") => components.filter((c) => c.kind === kind && c.counted).reduce((a, c) => a + c.points, 0);
+    const negative = sum("neg"), positive = sum("pos");
+    const points = negative - positive;
+    return { group, points, grade: gradeFor(points, set), negative, positive, components };
+}
+
 export function computeNutriScore(group: NsGroup, x: NsInput): NutriScoreResult {
-    if (group === "water") return { group, points: 0, grade: "A", negative: 0, positive: 0 };
+    if (group === "water") return { group, points: 0, grade: "A", negative: 0, positive: 0, components: [] };
 
     if (group === "beverage") {
-        const negative = pts(x.energyKj, B_ENERGY) + pts(x.sugar, B_SUGAR) + pts(x.satFat, G_SATFAT) + pts(x.salt, G_SALT) + (x.sweetener ? 4 : 0);
-        const positive = pts(x.protein, B_PROTEIN) + pts(x.fiber, G_FIBER) + fvPointsBeverage(x.fruitVeg);
-        const points = negative - positive;
-        return { group, points, grade: gradeFor(points, "beverage"), negative, positive };
+        return finish(group, [
+            C("energy", "neg", x.energyKj, pts(x.energyKj, B_ENERGY), 10),
+            C("sugar", "neg", x.sugar, pts(x.sugar, B_SUGAR), 10),
+            C("satFat", "neg", x.satFat, pts(x.satFat, G_SATFAT), 10),
+            C("salt", "neg", x.salt, pts(x.salt, G_SALT), 20),
+            C("sweetener", "neg", x.sweetener ? 1 : 0, x.sweetener ? 4 : 0, 4),
+            C("protein", "pos", x.protein, pts(x.protein, B_PROTEIN), 7),
+            C("fiber", "pos", x.fiber, pts(x.fiber, G_FIBER), 5),
+            C("fruitVeg", "pos", x.fruitVeg, fvPointsBeverage(x.fruitVeg), 6),
+        ], "beverage");
     }
 
     if (group === "fat_nut") {
         const ratio = x.fat && x.fat > 0 ? (x.satFat / x.fat) * 100 : 0;
-        const negative = pts(x.satFat * 37, F_ENERGY_SAT) + pts(x.sugar, G_SUGAR) + ratioPoints(ratio) + pts(x.salt, G_SALT);
-        const proteinPts = pts(x.protein, G_PROTEIN);
-        const fiberPts = pts(x.fiber, G_FIBER);
-        const fv = fvPointsFood(x.fruitVeg);
-        const positive = negative >= 7 ? fiberPts + fv : proteinPts + fiberPts + fv;
-        const points = negative - positive;
-        return { group, points, grade: gradeFor(points, "fat_nut"), negative, positive };
+        const neg = [
+            C("satEnergy", "neg", x.satFat * 37, pts(x.satFat * 37, F_ENERGY_SAT), 10),
+            C("sugar", "neg", x.sugar, pts(x.sugar, G_SUGAR), 15),
+            C("satRatio", "neg", ratio, ratioPoints(ratio), 10),
+            C("salt", "neg", x.salt, pts(x.salt, G_SALT), 20),
+        ];
+        const negative = neg.reduce((a, c) => a + c.points, 0);
+        return finish(group, [
+            ...neg,
+            C("protein", "pos", x.protein, pts(x.protein, G_PROTEIN), 7, negative < 7),
+            C("fiber", "pos", x.fiber, pts(x.fiber, G_FIBER), 5),
+            C("fruitVeg", "pos", x.fruitVeg, fvPointsFood(x.fruitVeg), 5),
+        ], "fat_nut");
     }
 
     // general, cheese, red_meat
-    const negative = pts(x.energyKj, G_ENERGY) + pts(x.sugar, G_SUGAR) + pts(x.satFat, G_SATFAT) + pts(x.salt, G_SALT);
+    const neg = [
+        C("energy", "neg", x.energyKj, pts(x.energyKj, G_ENERGY), 10),
+        C("sugar", "neg", x.sugar, pts(x.sugar, G_SUGAR), 15),
+        C("satFat", "neg", x.satFat, pts(x.satFat, G_SATFAT), 10),
+        C("salt", "neg", x.salt, pts(x.salt, G_SALT), 20),
+    ];
+    const negative = neg.reduce((a, c) => a + c.points, 0);
     let proteinPts = pts(x.protein, G_PROTEIN);
     if (group === "red_meat") proteinPts = Math.min(proteinPts, 2); // kırmızı ette protein en çok 2 puan
-    const fiberPts = pts(x.fiber, G_FIBER);
-    const fv = fvPointsFood(x.fruitVeg);
-    const countProtein = negative < 11 || group === "cheese";
-    const positive = countProtein ? proteinPts + fiberPts + fv : fiberPts + fv;
-    const points = negative - positive;
-    return { group, points, grade: gradeFor(points, "food"), negative, positive };
+    return finish(group, [
+        ...neg,
+        C("protein", "pos", x.protein, proteinPts, group === "red_meat" ? 2 : 7, negative < 11 || group === "cheese"),
+        C("fiber", "pos", x.fiber, pts(x.fiber, G_FIBER), 5),
+        C("fruitVeg", "pos", x.fruitVeg, fvPointsFood(x.fruitVeg), 5),
+    ], "food");
 }
