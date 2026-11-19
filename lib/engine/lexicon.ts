@@ -146,7 +146,7 @@ export const TAG_TERMS: Partial<Record<IngredientTag, string[]>> = {
     ],
     flavoring: [...ARTIFICIAL_FLAVOR_KEYWORDS, "aroma", "flavor", "flavour", "natural flavor", "doğal aroma", "aromatizante", "saborizante"],
     colorant: [...ARTIFICIAL_COLOR_KEYWORDS, "colour", "color", "colorant", "colouring", "renklendirici", "renk verici", "colorante"],
-    emulsifier: [...INDUSTRIAL_EMULSIFIER_KEYWORDS, "emulsifier", "lecithin", "e322", "emülgatör", "lesitin", "emulgente", "emulsionante", "lecitina"],
+    emulsifier: [...INDUSTRIAL_EMULSIFIER_KEYWORDS, "emulsifier", "lecithin", "e322", "emülgatör", "lesitin", "emulgente", "emulsionante", "lecitina", "mono- and diglycerides", "mono and diglycerides", "mono ve digliseritler", "mono y diglicéridos", "polyglycerol", "poligliserol", "sorbitan"],
     thickener: ["thickener", "xanthan", "guar", "carrageenan", "pectin", "e415", "e412", "e407", "e440", "kıvam artırıcı", "ksantan", "karragenan", "pektin", "espesante", "goma xantana", "carragenina"],
     preservative: [...HARMFUL_PRESERVATIVE_KEYWORDS, "preservative", "koruyucu", "conservante"],
     protein_isolate: ["protein isolate", "isolated soy protein", "hydrolyzed protein", "whey protein isolate", "izole protein", "hidrolize protein", "proteína aislada", "proteína hidrolizada"],

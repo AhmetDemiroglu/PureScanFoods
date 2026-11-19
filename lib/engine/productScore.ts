@@ -3,6 +3,7 @@
 import { getAdditiveInfo } from "../../constants/additives";
 import { scoringRisk } from "./additiveEvidence";
 import { computeNutriScore } from "./nutriscore";
+import { upfMarkers } from "./facts";
 import {
     ADDITIVE_PENALTY, CLASS_BANDS, KJ_PER_KCAL, NOVA_ADJUST, SCORE_FLOOR, SCORE_MAX,
     TRANS_FAT_MEASURED_MIN, TRANS_FAT_PENALTY,
@@ -105,6 +106,7 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         nutriscore,
         parts: { nutrition, nova: novaAdj, additives: additiveAdj, transFat: transAdj },
         nova,
+        novaMarkers: nova === 4 ? upfMarkers(f.ingredients, f.additives, f.fullText).slice(0, 4) : [],
         hazardous,
         caution,
         breakdown,

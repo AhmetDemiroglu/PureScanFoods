@@ -139,7 +139,9 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
                                         <Text style={[styles.scoreLabel, { flex: 1 }]}>{t("engine.score.base")}</Text>
                                         <Text style={[styles.scorePoints, { color: colors.gray[600] }]}>{score.parts.nutrition}</Text>
                                     </View>
-                                    {score.nova != null && renderAdjust(t("engine.score.nova", { group: score.nova }), score.parts.nova, "nova")}
+                                    {score.nova != null && renderAdjust(
+                                        t("engine.score.nova", { group: score.nova }) + (score.novaMarkers?.length ? `: ${score.novaMarkers.join(", ")}` : ""),
+                                        score.parts.nova, "nova")}
                                     {score.parts.additives !== 0 && renderAdjust(t("engine.score.additives", { items: [...score.hazardous, ...score.caution].join(", ") }), score.parts.additives, "additives")}
                                     {score.parts.transFat !== 0 && renderAdjust(t("engine.score.trans"), score.parts.transFat, "trans")}
                                     <View style={styles.divider} />

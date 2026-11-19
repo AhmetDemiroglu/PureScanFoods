@@ -243,16 +243,28 @@ const ARTIFICIAL_FLAVOR_TERMS = [
 ];
 const COSMETIC_CATEGORIES = new Set(["sweetener", "colorant", "emulsifier", "flavor_enhancer"]);
 
-/** Kodun bulabildiği NOVA 4 işareti var mı (içerik etiketleri, katkı kategorisi, içerik metni). */
-function hasUpfMarker(ingredients: IngredientFact[], additives: string[], fullText: string): boolean {
-    // Aroma tek başına NOVA 4 işareti DEĞİL (TASARIM SEÇİMİ, 2026-11-19): doğal vanilya aroması gibi tek bir aroma
-    // sade bir ürünü ultra işlenmiş saydırıyordu. Yalnız açıkça yapay aroma işaret sayılır.
-    const markerTag = ingredients.some((i) => i.tags.some((t) => ["sweetener_artificial", "sweetener_polyol", "stevia", "colorant", "emulsifier", "maltodextrin", "modified_starch", "protein_isolate"].includes(t)))
-        || ingredients.some((i) => ARTIFICIAL_FLAVOR_TERMS.some((term) => hasTerm(fold(`${i.tech} ${i.name}`), term)));
-    const markerAdditive = additives.some((c) => COSMETIC_CATEGORIES.has(String(getAdditiveInfo(c)?.category)));
+const MARKER_TAGS = ["sweetener_artificial", "sweetener_polyol", "stevia", "colorant", "emulsifier", "maltodextrin", "modified_starch", "protein_isolate"];
+
+/**
+ * NOVA 4 işaretleri: işareti taşıyan içerik adları ve katkı kodları. Boşsa işaret yok.
+ * İşaret yalnız SÖZLÜKTEN, katkı veritabanından ve içerik metninden gelir. Yapay zekanın tek başına verdiği
+ * etiket NOVA 4 yapmaz (2026-11-19: hindiba lifi ya da shea yağına yanlış etiket sade ürünü NOVA 4 yapıyordu).
+ * Aroma tek başına işaret değildir (TASARIM SEÇİMİ); yalnız açıkça yapay aroma sayılır.
+ */
+export function upfMarkers(ingredients: IngredientFact[], additives: string[], fullText: string): string[] {
+    const out: string[] = [];
+    for (const i of ingredients) {
+        const dict = tagsFromText(i.tech, i.name);
+        const artificialFlavor = ARTIFICIAL_FLAVOR_TERMS.some((term) => hasTerm(fold(`${i.tech} ${i.name}`), term));
+        if (artificialFlavor || dict.some((t) => MARKER_TAGS.includes(t))) out.push(i.name);
+    }
+    for (const c of additives) if (COSMETIC_CATEGORIES.has(String(getAdditiveInfo(c)?.category))) out.push(c);
     const ft = fold(fullText);
-    return markerTag || markerAdditive || UPF_MARKER_TERMS.some((t) => hasTerm(ft, t));
+    for (const t of UPF_MARKER_TERMS) if (hasTerm(ft, t)) out.push(t);
+    return Array.from(new Set(out));
 }
+const hasUpfMarker = (ingredients: IngredientFact[], additives: string[], fullText: string): boolean =>
+    upfMarkers(ingredients, additives, fullText).length > 0;
 
 /**
  * NOVA: işaret varsa 4 (yalnız YÜKSELTİR: OpenFoodFacts kaydı 3 dese de lesitin ya da vanilin varsa 4).

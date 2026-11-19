@@ -150,6 +150,8 @@ export interface ProductScore {
     nutriscore: NutriScoreResult | null;
     parts: { nutrition: number | null; nova: number; additives: number; transFat: number };
     nova: 1 | 2 | 3 | 4 | null;
+    /** NOVA 4 kararının dayandığı içerikler ve katkılar (dökümde gösterilir). */
+    novaMarkers: string[];
     hazardous: string[];
     caution: string[];
     breakdown: string;
