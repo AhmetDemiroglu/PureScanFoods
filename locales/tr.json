@@ -1191,7 +1191,7 @@
             "other": "Diğer"
         },
         "notePlaceholder": "Not ekleyin (isteğe bağlı)",
-        "privacy": "Gönderilenler: ürün bilgisi, tarama sonucu, profil ayarları ve notunuz. Aile üyelerinin adları gönderilmez.",
+        "privacy": "Gönderilenler: hesap kimliğiniz (varsa e-postanız), ürün bilgisi ve fotoğrafı, tarama sonucu, profil ayarları ve notunuz. Aile üyelerinin adları gönderilmez.",
         "send": "Gönder",
         "cancel": "Vazgeç",
         "sending": "Gönderiliyor...",

@@ -46,9 +46,15 @@ const DOSE_TERMS = [
 ];
 
 /** Etken madde tablosu başlığı: ilaç ve takviye dilidir, gıda etiketinde basılmaz. Doz birimiyle birlikte sayılır. */
+// "etkin madde" bilerek yok: ilaç prospektüsünün terimidir (Etkin madde / Yardımcı maddeler).
 const ACTIVE_TABLE_TERMS = [
-    "etken madde", "etken maddeler", "etkin madde", "etkin maddeler", "aktif bilesen", "aktif bilesenler",
+    "etken madde", "etken maddeler", "aktif bilesen", "aktif bilesenler",
     "active ingredient", "active ingredients", "principio activo", "principios activos",
+];
+/** İlaç kutusu işaretleri: biri basılı metinde varsa iki işaretli yollar (2 ve 3) takviye demez. */
+const DRUG_MARKERS = [
+    "yardimci madde", "yardimci maddeler", "kullanma talimati", "recete ile satilir", "receteye tabi", "film tablet",
+    "film kapli tablet", "excipients", "excipientes", "prescription only", "patient information leaflet",
 ];
 /** Doz birimi: basılı başlıkta (ör. "Miktar (1 Kapsül)", "1 Saşedeki Miktar", "Miktarı (1 Damla)"). */
 const DOSE_UNIT_TERMS = [
@@ -92,6 +98,11 @@ export function detectSupplement(f: Pick<ProductFacts, "ingredients" | "fullText
     const printed = [...label.names, ...label.headings, f.fullText || "", ...(f.statements?.raw || [])];
     const legal = nameHit(printed);
     if (legal) return { is: true, evidence: [legal], source: "name" };
+
+    // İlaç kutusu: iki işaretli yollar kullanılmaz (yasal ad ilaçta basılmaz, o yol yukarıda kaldı).
+    if (firstHit(joinFold([...label.names, ...label.headings, f.fullText || "", ...(f.statements?.raw || [])]), DRUG_MARKERS)) {
+        return { is: false, evidence: [], source: null };
+    }
 
     // 2. İki işaret birlikte: içindekilerde kapsül kabuğu VE (doz ifadesi ya da OFF takviye kategorisi).
     const shell = f.ingredients.find((i) => {

@@ -1191,7 +1191,7 @@
             "other": "Otro"
         },
         "notePlaceholder": "Añade una nota (opcional)",
-        "privacy": "Se envía: datos del producto, resultado del escaneo, ajustes del perfil y tu nota. No se envían los nombres de los familiares.",
+        "privacy": "Se envía: el ID de tu cuenta (y tu correo, si lo hay), datos y foto del producto, resultado del escaneo, ajustes del perfil y tu nota. No se envían los nombres de los familiares.",
         "send": "Enviar",
         "cancel": "Cancelar",
         "sending": "Enviando...",

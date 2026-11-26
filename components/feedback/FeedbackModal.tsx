@@ -63,7 +63,8 @@ export default function FeedbackModal({ visible, onClose, onSubmit }: FeedbackMo
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
                 <View style={[styles.overlay, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
-                    <Pressable style={styles.backdrop} onPress={state === "sending" ? undefined : onClose} />
+                    {/* Arka plana dokunmak kapatmaz: yazılan not kazara silinmesin (ReviewPromptModal ile aynı). */}
+                    <View style={styles.backdrop} />
                     <View style={styles.container}>
                         {state === "sent" ? (
                             <>

@@ -1191,7 +1191,7 @@
             "other": "Other"
         },
         "notePlaceholder": "Add a note (optional)",
-        "privacy": "Sent: product details, scan result, profile settings and your note. Family member names are not sent.",
+        "privacy": "Sent: your account ID (and e-mail, if any), product details and photo, scan result, profile settings and your note. Family member names are not sent.",
         "send": "Send",
         "cancel": "Cancel",
         "sending": "Sending...",
