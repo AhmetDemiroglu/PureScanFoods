@@ -352,7 +352,8 @@
             "gluten_free": "Gluten Free",
             "gluten_free_desc": "Suitable for those with gluten sensitivity.",
             "lactose_free": "Lactose Free",
-            "lactose_free_desc": "Lactose-free, suitable for dairy sensitivity."
+            "lactose_free_desc": "Lactose-free, suitable for dairy sensitivity.",
+            "supplement": "Food Supplement"
         },
         "scores": {
             "safety": "SAFETY",
@@ -516,7 +517,8 @@
         "ask_guru": "Ask Guru",
         "ring": {
             "safety": "Product Score",
-            "compat": "Compatibility"
+            "compat": "Compatibility",
+            "supplement": "Supplement"
         },
         "actions": {
             "compare": "Compare",
@@ -1082,11 +1084,15 @@
             "life_high_sugar": "100 {{unit}} has {{sugar}} g sugar: high.",
             "life_high_salt": "100 {{unit}} has {{salt}} g salt: high.",
             "life_ok": "No ingredient of concern found for this life stage.",
-            "life_unknown": "The ingredient list could not be fully read, life-stage rules could not be verified."
+            "life_unknown": "The ingredient list could not be fully read, life-stage rules could not be verified.",
+            "supp_amount": "Supplements are not judged by nutrient amounts.",
+            "supp_pattern": "Supplements are not judged against this eating pattern.",
+            "life_supplement": "Suitability for this life stage is unknown. Ask your doctor or pharmacist about use and dose."
         },
         "summary": {
             "satisfied": "All conditions in your profile are met.",
-            "more": "{{count}} more finding(s)."
+            "more": "{{count}} more finding(s).",
+            "satisfied_supplement": "Meets the diet and allergen conditions in your profile. It does not assess whether the supplement suits you."
         },
         "family": {
             "violated": "Not suitable for {{count}} in your family: {{names}}",
@@ -1163,11 +1169,36 @@
             "group_beverage": "Scored with the beverage rule.",
             "group_cheese": "Scored with the cheese rule.",
             "group_red_meat": "Scored with the red meat rule.",
-            "legacy": "This record was scored with the old method, no breakdown. Scan again."
+            "legacy": "This record was scored with the old method, no breakdown. Scan again.",
+            "supplement": "Supplements are not scored per 100 grams. The daily dose is a few grams, so a nutrition score does not describe this product.",
+            "supplement_evidence": "On the label: {{text}}",
+            "supplement_override": "The product type was corrected after review."
         },
         "statements": {
             "contains": "Allergens declared on the label: {{items}}",
             "may_contain": "May contain traces of: {{items}}"
         }
+    },
+    "feedback": {
+        "link": "Something wrong with this result? Tell us",
+        "title": "Report a mistake",
+        "subtitle": "The result details reach us. We review them and fix any mistake.",
+        "reasonLabel": "What is wrong? (optional)",
+        "reasons": {
+            "type": "Product type",
+            "ingredients": "Ingredient reading",
+            "score": "Score",
+            "other": "Other"
+        },
+        "notePlaceholder": "Add a note (optional)",
+        "privacy": "Sent: product details, scan result, profile settings and your note. Family member names are not sent.",
+        "send": "Send",
+        "cancel": "Cancel",
+        "sending": "Sending...",
+        "close": "Close",
+        "thanks": "Thank you. Your feedback will be reviewed and any mistake will be fixed.",
+        "sent": "Feedback received",
+        "error": "Could not send. Check your internet connection and try again.",
+        "limit": "You have reached today's feedback limit. You can try again tomorrow."
     }
 }

@@ -168,6 +168,7 @@ export default function GuruScreen() {
             name: scan.productName,
             brand: scan.brand,
             score: summary.score,
+            supplement: summary.supplement,
             verdict: summary.verdict ?? "",
             ingredients: summary.ingredients,
             analysisSummary: summary.assistant,

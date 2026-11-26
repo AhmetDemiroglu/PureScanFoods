@@ -116,7 +116,19 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
                     {renderHeader(t("engine.score.title"), "calculator", "score")}
                     {expandedSection === "score" && (
                         <View style={styles.cardBody}>
-                            {score.nutriscore && score.parts.nutrition != null ? (
+                            {score.kind === "supplement" ? (
+                                <View style={styles.infoBox}>
+                                    <Text upper style={styles.infoLabel}>{t("results.badges.supplement")}</Text>
+                                    <Text style={styles.infoDesc}>{t("engine.score.supplement")}</Text>
+                                    {score.supplementEvidence.length > 0 ? (
+                                        <Text style={[styles.infoDesc, { marginTop: 6 }]}>
+                                            {t("engine.score.supplement_evidence", { text: score.supplementEvidence.map((e) => `"${e}"`).join(" + ") })}
+                                        </Text>
+                                    ) : (
+                                        <Text style={[styles.infoDesc, { marginTop: 6 }]}>{t("engine.score.supplement_override")}</Text>
+                                    )}
+                                </View>
+                            ) : score.nutriscore && score.parts.nutrition != null ? (
                                 <>
                                     <View style={styles.infoBox}>
                                         <Text upper style={styles.infoLabel}>{t("engine.score.nutrition", { grade: score.nutriscore.grade })}</Text>

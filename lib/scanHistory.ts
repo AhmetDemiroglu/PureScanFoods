@@ -23,6 +23,7 @@ export function scanToResultData(item: ScanResult) {
         engineVersion: rawProduct.engineVersion,
         generatedImageUrl: item.generatedImageUrl || null,
         scanId: item.id,
+        override: item.override || null,
       }
     : {
         product: rawProduct,
@@ -36,12 +37,15 @@ export function scanToResultData(item: ScanResult) {
         keto_analysis: null,
         generatedImageUrl: item.generatedImageUrl || null,
         scanId: item.id,
+        override: item.override || null,
       };
 }
 
 export interface ScanSummary {
   /** Ürün puanı; bilinmiyorsa null (ekranda "?"). */
   score: number | null;
+  /** Takviye edici gıda: puanlanmaz, rozette simge gösterilir. */
+  supplement: boolean;
   /** Ana profilin GÜNCEL kararı (profil değişince liste de değişir); profil yoksa null. */
   verdict: string | null;
   /** Asistana giden doğrulanmış bulgular (sonuç ekranındakiyle aynı biçim). */
@@ -62,7 +66,8 @@ export function scanSummary(
   t: (key: string, options?: any) => string,
   lang = "",
 ): ScanSummary {
-  const key = `${item.id}|${lang}|${JSON.stringify(ownerProfile || null)}`;
+  // Firebase'den yazılan düzeltme (override) da anahtarda: düzeltilen kayıt eski özetle kalmasın.
+  const key = `${item.id}|${lang}|${JSON.stringify(ownerProfile || null)}|${JSON.stringify(item.override || null)}`;
   const hit = summaryCache.get(key);
   if (hit) return hit;
   let out: ScanSummary;
@@ -71,12 +76,13 @@ export function scanSummary(
     const d = buildDecision(facts, [{ id: "main_user", name: "User", profile: ownerProfile }], t);
     out = {
       score: d.product.score,
+      supplement: d.product.kind === "supplement",
       verdict: d.owner && d.owner.status !== "none" ? d.owner.title : null,
       assistant: d.assistantSummary,
       ingredients: facts.ingredients.filter((i) => i.parent == null).map((i) => i.name),
     };
   } catch {
-    out = { score: typeof item.score === "number" ? item.score : null, verdict: null, assistant: "", ingredients: [] };
+    out = { score: typeof item.score === "number" ? item.score : null, supplement: false, verdict: null, assistant: "", ingredients: [] };
   }
   if (summaryCache.size > 500) summaryCache.clear();
   summaryCache.set(key, out);

@@ -398,7 +398,7 @@ export default function ScanScreen() {
     apiResult: any,
     imageUri?: string | null,
     offData?: FoodProduct,
-    extra?: { labelAllergenNotes?: string[] }
+    extra?: { labelAllergenNotes?: string[]; label?: { printedName?: string; headings?: string[] } }
   ) => {
     setProcessingStage(3);
     try {
@@ -424,6 +424,7 @@ export default function ScanScreen() {
         method,
         region,
         extraStatements: extra?.labelAllergenNotes,
+        label: extra?.label,
       });
 
       const offText = offData?.ingredients ? String(offData.ingredients).trim() : "";
@@ -509,7 +510,10 @@ export default function ScanScreen() {
         endpointFor("analysis"),
         analysisRequest([{ text: `${systemPrompt}\n\n${labelToAnalysisInput(label)}` }])
       );
-      processGeminiResult(apiResult, shownUri, undefined, { labelAllergenNotes: label.allergenNotes });
+      processGeminiResult(apiResult, shownUri, undefined, {
+        labelAllergenNotes: label.allergenNotes,
+        label: { printedName: label.productName, headings: label.headings },
+      });
       return;
     }
 

@@ -51,6 +51,8 @@ export interface ScanResult {
     // "Gerçekte ne tüketiyorsun?" için üretilmiş AI görseli (cache — tekrar üretmeyi önler).
     generatedImageUrl?: string | null;
     generatedImageCreatedAt?: any;
+    /** Geri bildirim sonrası elle düzeltme (Firebase konsolundan yazılır): ör. { supplement: false }. */
+    override?: { supplement?: boolean } | null;
 }
 
 const formatDateSafe = (timestamp: any) => {

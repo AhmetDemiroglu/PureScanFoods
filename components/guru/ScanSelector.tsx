@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { AppColors } from "../../constants/colors";
 import { ScanResult } from "../../lib/firestore";
 import { useTheme } from "../../context/ThemeContext";
-import { getScoreColor, formatScore } from "../../lib/scoreLevel";
+import { getScoreColor } from "../../lib/scoreLevel";
+import ScoreValue from "../ui/ScoreValue";
 import { scanSummary } from "../../lib/scanHistory";
 import { useUser } from "../../context/UserContext";
 
@@ -31,7 +32,7 @@ export const ScanSelector = ({ scans, onSelect, isLoading }: ScanSelectorProps) 
       <Text upper style={styles.title}>{t("guru.recentScans", { defaultValue: "Son Taramalar" })}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {scans.map((scan) => {
-          const score = scanSummary(scan, profilesData["main_user"], t, i18n.language).score;
+          const { score, supplement } = scanSummary(scan, profilesData["main_user"], t, i18n.language);
           const scoreColor = getScoreColor(score);
           const displayName = getDisplayName(scan);
 
@@ -39,7 +40,7 @@ export const ScanSelector = ({ scans, onSelect, isLoading }: ScanSelectorProps) 
             <Pressable key={scan.id} style={styles.card} onPress={() => onSelect(scan)}>
               <Image source={scan.imageUrl ? { uri: scan.imageUrl } : require("../../assets/placeholder.png")} style={styles.image} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={scan.id} />
               <View style={[styles.scoreChip, { backgroundColor: scoreColor }]}>
-                <Text style={styles.scoreText}>{formatScore(score)}</Text>
+                <ScoreValue score={score} supplement={supplement} style={styles.scoreText} />
               </View>
               <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
             </Pressable>

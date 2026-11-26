@@ -14,6 +14,7 @@ OUTPUT LANGUAGE for display texts: ${targetLang}
 
 STEP 0 - VALIDATION:
 - If the input is not a food product, or no ingredient list can be read: set "isFood": false and "ingredients": []. Do not guess.
+  Vitamin, mineral and herbal products in capsules, tablets, drops or powder are food products.
 
 STEP 1 - PRODUCT:
 - "name" in ${targetLang} (translate if printed in another language), "brand" as printed ("" if not visible).
@@ -38,6 +39,9 @@ STEP 2 - INGREDIENTS (read every word, do not summarize, do not skip minor ingre
   * "percent": the percentage printed for this ingredient, else null.
 - "allergen_statements": "contains" = allergens declared in a "contains"/"içerir" statement or highlighted in the list.
   "may_contain" = allergens in "may contain"/"içerebilir"/"traces"/"eser miktarda" statements. "raw" = those statement lines verbatim.
+- "label_headings": every title-like line printed on the package exactly as printed, in the package language: the product
+  name line, any line printed under or near the name, section titles, table titles and column headers. [] when the input is
+  text only. Do not translate or add lines that are not printed.
 - "additives": EVERY additive with its E-number when known and plain name (${targetLang}), even when written in words.
   "risk" is your general note only; the app uses its own database.
 - "processing": NOVA group (integer 1-4) with a ${targetLang} classification and short description.

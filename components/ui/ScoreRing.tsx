@@ -25,6 +25,8 @@ interface ScoreRingProps {
   type?: "safety" | "compatibility";
   arcDegrees?: number; // 360 = tam daire, 240 = gösterge yayı
   showOutOf?: boolean;
+  /** Sayı yerine ortada kısa bir ad (ör. takviyede "Takviye"). Verilirse puan gösterilmez, halka gri iz kalır. */
+  centerLabel?: string;
 }
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -60,10 +62,11 @@ export default function ScoreRing({
   type = "safety",
   arcDegrees = 360,
   showOutOf = false,
+  centerLabel,
 }: ScoreRingProps) {
   const { colors, isDark } = useTheme();
   const reduce = useReducedMotion();
-  const unknown = typeof score !== "number" || !Number.isFinite(score);
+  const unknown = !!centerLabel || typeof score !== "number" || !Number.isFinite(score);
   const safe = unknown ? 0 : Math.max(0, Math.min(100, score as number));
 
   const [gradStart, gradEnd] = getScoreGradient(unknown ? null : safe);
@@ -147,13 +150,25 @@ export default function ScoreRing({
         </Svg>
 
         <View style={styles.centerContent}>
-          <Text
-            variant="display"
-            maxFontSizeMultiplier={1.1}
-            style={[styles.scoreNumber, { color: mainColor, fontSize: numberSize, lineHeight: Math.round(numberSize * 1.12) }]}
-          >
-            {unknown ? "?" : shown}
-          </Text>
+          {centerLabel ? (
+            <Text
+              variant="display"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.1}
+              style={[styles.centerLabel, { color: colors.secondary, fontSize: Math.round(size * 0.14), maxWidth: size - strokeWidth * 4 }]}
+            >
+              {centerLabel}
+            </Text>
+          ) : (
+            <Text
+              variant="display"
+              maxFontSizeMultiplier={1.1}
+              style={[styles.scoreNumber, { color: mainColor, fontSize: numberSize, lineHeight: Math.round(numberSize * 1.12) }]}
+            >
+              {unknown ? "?" : shown}
+            </Text>
+          )}
           {showOutOf && !unknown && (
             <Text style={[styles.outOf, { color: colors.gray[400] }]} maxFontSizeMultiplier={1.1}>
               /100
@@ -189,6 +204,10 @@ const styles = StyleSheet.create({
   },
   scoreNumber: {
     letterSpacing: -0.5,
+  },
+  centerLabel: {
+    letterSpacing: -0.2,
+    textAlign: "center",
   },
   outOf: {
     fontSize: 11,

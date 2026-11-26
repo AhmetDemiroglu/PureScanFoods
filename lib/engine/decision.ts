@@ -14,6 +14,8 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     const per = f.nutrition.per100;
     const m = (k: keyof typeof per) => (per[k] && per[k]!.source !== "estimate" ? per[k]!.value : null);
     const high = c.drink ? UK_FOP_HIGH.drink : UK_FOP_HIGH.food;
+    // Takviye: besin miktarına ve işlenmişliğe dayanan rozet, artı ve eksi yok (100 g değeri dozu anlatmaz).
+    const supp = product.kind === "supplement";
 
     /* Üyeler */
     const memberReports = members.map((mem) => ({
@@ -38,7 +40,8 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     if (f.additives.some((code) => getAdditiveInfo(code)?.euStatus === "BANNED")) badges.push("EU_BANNED");
     if (f.additives.some((code) => getAdditiveInfo(code)?.fdaStatus === "BANNED")) badges.push("FDA_WARN");
     if (owner && owner.rules.some((r) => r.kind === "allergen" && r.verdict === "violated")) badges.push("CONTAINS_ALLERGENS");
-    const sugar = m("sugar"), salt = m("salt"), fat = m("fat"), fiber = m("fiber"), protein = m("protein"), kcal = m("energyKcal");
+    const mm = (k: keyof typeof per) => (supp ? null : m(k));
+    const sugar = mm("sugar"), salt = mm("salt"), fat = mm("fat"), fiber = mm("fiber"), protein = mm("protein"), kcal = mm("energyKcal");
     if (sugar != null && sugar > high.sugar) badges.push("HIGH_SUGAR");
     if (salt != null && salt > high.salt) badges.push("HIGH_SODIUM");
     if (fat != null && fat > high.fat) badges.push("HIGH_FAT");
@@ -53,7 +56,7 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     else if (virtual("VEGETARIAN")) badges.push("VEGETARIAN");
     if (virtual("GLUTEN_FREE")) badges.push("GLUTEN_FREE");
     const topLevel = f.ingredients.filter((i) => i.parent == null);
-    if (topLevel[0]?.tags.includes("whole_grain")) badges.push("WHOLE_GRAIN");
+    if (!supp && topLevel[0]?.tags.includes("whole_grain")) badges.push("WHOLE_GRAIN");
     if (f.claims.organic) badges.push("ORGANIC");
 
     /* Artı ve eksiler: bulgulardan şablonla */
@@ -62,7 +65,7 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     const unit = c.unit;
     if (sugar != null && sugar > high.sugar) cons.push(t("engine.hl.high_sugar", { unit, v: r1(sugar) }));
     if (salt != null && salt > high.salt) cons.push(t("engine.hl.high_salt", { unit, v: r1(salt) }));
-    const sat = m("satFat");
+    const sat = mm("satFat");
     if (sat != null && sat > high.satFat) cons.push(t("engine.hl.high_satfat", { unit, v: r1(sat) }));
     if (product.nova === 4) cons.push(t("engine.hl.upf"));
     if (product.hazardous.length) cons.push(t("engine.hl.hazardous", { items: product.hazardous.join(", ") }));
@@ -75,9 +78,9 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     if (salt != null && salt <= 0.3) pros.push(t("engine.hl.low_salt", { unit, v: r1(salt) }));
     if (badges.includes("NO_ADDITIVES")) pros.push(t("engine.hl.no_additives"));
     if (badges.includes("WHOLE_GRAIN")) pros.push(t("engine.hl.whole_grain"));
-    if (f.fruitVegPercent && f.fruitVegPercent.source !== "estimate" && f.fruitVegPercent.value > 40) pros.push(t("engine.hl.fruit_veg", { v: Math.round(f.fruitVegPercent.value) }));
+    if (!supp && f.fruitVegPercent && f.fruitVegPercent.source !== "estimate" && f.fruitVegPercent.value > 40) pros.push(t("engine.hl.fruit_veg", { v: Math.round(f.fruitVegPercent.value) }));
     if (product.confidence === "estimated") cons.push(t("engine.hl.estimated"));
-    if (product.confidence === "unknown") cons.push(t("engine.hl.no_nutrition"));
+    if (!supp && product.confidence === "unknown") cons.push(t("engine.hl.no_nutrition"));
 
     /* İçerik risk etiketi ve nedeni (ekrandaki çipler): profil kuralları ve ürün bulgularından */
     const TAG_NOTE: Partial<Record<string, string>> = {
@@ -108,13 +111,16 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
 
     /* Asistana giden özet: aynı bulgular */
     const lines: string[] = [];
-    lines.push(`Product score: ${product.score ?? "unknown"}/100 (${product.confidence}${product.nutriscore ? `, Nutri-Score ${product.nutriscore.grade}` : ""}, NOVA ${product.nova ?? "?"})`);
+    if (supp) lines.push(`Product type: food supplement. No product score: Nutri-Score and NOVA do not apply to supplements (label evidence: ${product.supplementEvidence.join(" + ")}). Do not judge suitability by life stage or dose.`);
+    else lines.push(`Product score: ${product.score ?? "unknown"}/100 (${product.confidence}${product.nutriscore ? `, Nutri-Score ${product.nutriscore.grade}` : ""}, NOVA ${product.nova ?? "?"})`);
     for (const x of memberReports) {
         if (x.report.status === "none") continue;
         const reasons = x.report.rules.filter((r) => r.verdict !== "satisfied").map((r) => `${r.verdict}: ${r.message}`).join(" | ");
         lines.push(`${x.member.name}: ${x.report.status}${reasons ? ` (${reasons})` : ""}`);
     }
-    if (f.quality.length) lines.push(`Data quality notes: ${f.quality.join(", ")}`);
+    // Takviyede besin tablosu notları anlamsız: tablo zorunlu değil.
+    const quality = supp ? f.quality.filter((q) => !q.startsWith("nutrition_")) : f.quality;
+    if (quality.length) lines.push(`Data quality notes: ${quality.join(", ")}`);
 
     return {
         engineVersion: ENGINE_VERSION,
@@ -126,7 +132,7 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
         highlights: { pros, cons },
         ingredientRisk,
         ingredientNotes,
-        quality: f.quality,
+        quality,
         assistantSummary: lines.join("\n"),
     };
 }

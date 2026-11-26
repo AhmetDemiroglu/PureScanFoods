@@ -6,6 +6,12 @@ import type { ProductFacts } from "./types";
 
 export type Lang = "tr" | "en" | "es";
 
+const SUPPLEMENT_PROCESSING: Record<Lang, { label: string; description: string }> = {
+    tr: { label: "Takviye edici gıda", description: "İşlenmişlik sınıfı (NOVA) gıdalar için tanımlıdır, takviyelere uygulanmaz." },
+    en: { label: "Food supplement", description: "The processing class (NOVA) is defined for foods and does not apply to supplements." },
+    es: { label: "Complemento alimenticio", description: "La clasificación de procesamiento (NOVA) se define para alimentos y no se aplica a los complementos." },
+};
+
 export function prepareDetails(details: any, f: ProductFacts, lang: Lang): any {
     const d = { ...(details || {}) };
     const aiAdditives: any[] = Array.isArray(d.additives) ? d.additives : [];
@@ -23,6 +29,17 @@ export function prepareDetails(details: any, f: ProductFacts, lang: Lang): any {
         });
     d.additives = [...aiAdditives, ...missing];
     d.ingredients_full_text = f.fullText;
+
+    // Takviye edici gıda: NOVA gıda için tanımlıdır, takviyeye işlenmişlik sınıfı yazılmaz.
+    if (f.supplement?.is) {
+        d.processing = {
+            ...(d.processing || {}),
+            nova_group: null,
+            classification: SUPPLEMENT_PROCESSING[lang].label,
+            description: SUPPLEMENT_PROCESSING[lang].description,
+        };
+        return d;
+    }
 
     const group = f.nova.group;
     if (group) {

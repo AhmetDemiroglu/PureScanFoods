@@ -88,6 +88,25 @@ export function computeProductScore(f: ProductFacts): ProductScore {
     const partial = f.ingredients.some((i) => i.tags.includes("hydrogenated_partial"));
     const transAdj = (trans != null ? trans > TRANS_FAT_MEASURED_MIN : partial) ? -TRANS_FAT_PENALTY : 0;
 
+    // Takviye edici gıda: puan yok. Nutri-Score 100 g içindir, takviyenin günlük dozu birkaç gramdır.
+    // NOVA da gıda için tanımlıdır. Katkı listeleri bilgi olarak kalır (kartta ve eksilerde).
+    if (f.supplement?.is) {
+        return {
+            kind: "supplement",
+            supplementEvidence: f.supplement.evidence,
+            score: null,
+            confidence: "unknown",
+            nutriscore: null,
+            parts: { nutrition: null, nova: 0, additives: 0, transFat: 0 },
+            nova: null,
+            novaMarkers: [],
+            hazardous,
+            caution,
+            breakdown: `takviye: puanlanmaz (${f.supplement.source}: ${f.supplement.evidence.join(" + ")})`,
+            dataSource: "none",
+        };
+    }
+
     let score: number | null = null;
     if (nutrition != null) {
         score = Math.round(Math.max(SCORE_FLOOR, Math.min(SCORE_MAX, nutrition + novaAdj + additiveAdj + transAdj)));
@@ -101,6 +120,8 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         : `beslenme verisi yok [${confidence}]`;
 
     return {
+        kind: "food",
+        supplementEvidence: [],
         score,
         confidence,
         nutriscore,

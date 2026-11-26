@@ -12,6 +12,7 @@ import {
 } from "./types";
 import { allergensFromOffTags, allergensFromText, parseStatements, tagsFromText, UPF_MARKER_TERMS } from "./lexicon";
 import { fold, hasTerm } from "./text";
+import { detectSupplement, supplementOffTags } from "./supplement";
 
 const ALLERGEN_SET = new Set<string>([
     "GLUTEN", "CRUSTACEANS", "EGGS", "FISH", "PEANUTS", "SOYBEANS", "MILK", "TREE_NUTS", "CELERY", "MUSTARD",
@@ -326,9 +327,11 @@ export interface BuildFactsInput {
     now?: number;
     /** Etiket okuyucunun ayrıca yakaladığı alerjen satırları ("içerebilir"...). */
     extraStatements?: string[];
+    /** Etiket okuyucunun basılı metni: ürün adı ve tarafsız başlık satırları (takviye tanıma). */
+    label?: { printedName?: string | null; headings?: string[] | null } | null;
 }
 
-export function buildFacts({ ai, off, method, region, now, extraStatements }: BuildFactsInput): ProductFacts {
+export function buildFacts({ ai, off, method, region, now, extraStatements, label }: BuildFactsInput): ProductFacts {
     const quality: QualityNote[] = [];
     const offFull = str(off?.ingredients).trim();
     const aiFull = str(ai?.details?.ingredients_full_text).trim();
@@ -393,6 +396,15 @@ export function buildFacts({ ai, off, method, region, now, extraStatements }: Bu
 
     const offNs = str(off?.nutriscore_grade).toLowerCase();
 
+    // Basılı metin: etiket okuyucunun adı ve başlıkları, tek adımlı yolda analiz modelinin tarafsız başlık alanı, OFF adı.
+    const labelText = {
+        names: uniq([str(label?.printedName).trim(), str(off?.productName).trim()].filter(Boolean)).slice(0, 4),
+        headings: uniq([...arr<string>(label?.headings), ...arr<string>(ai?.details?.label_headings)].map((h) => str(h).trim()).filter(Boolean))
+            .map((h) => h.slice(0, 200)).slice(0, 30),
+        offTags: supplementOffTags(off?.categories_tags),
+    };
+    const supplement = detectSupplement({ ingredients, fullText, statements, nutrition, label: labelText });
+
     return {
         v: ENGINE_VERSION,
         method,
@@ -411,6 +423,8 @@ export function buildFacts({ ai, off, method, region, now, extraStatements }: Bu
         offNutriscore: /^[a-e]$/.test(offNs) ? offNs : null,
         claims,
         quality: uniq(quality),
+        label: labelText,
+        supplement,
     };
 }
 
@@ -493,7 +507,17 @@ export function factsOf(data: any): ProductFacts {
             ? { group: 4, source: "markers" }
             : stored.nova?.source === "markers" ? { group: 3, source: "ai" } : stored.nova;
         const nsGroup = stored.category === "general" ? (isNutBased(stored.ingredients) ? "fat_nut" : "general") : stored.nsGroup;
-        return { ...stored, nova, nsGroup };
+        // Takviye kararı da güncel kuralla yeniden verilir. Firebase'deki tarama belgesinin override alanı kuralın yerine geçer.
+        const supplement = detectSupplement({ ...stored, statements: stored.statements || { contains: [], mayContain: [], raw: [] } }, overrideOf(data));
+        return { ...stored, nova, nsGroup, supplement };
     }
-    return migrateLegacy(data);
+    const legacy = migrateLegacy(data);
+    const override = overrideOf(data);
+    return override == null ? legacy : { ...legacy, supplement: detectSupplement(legacy, override) };
+}
+
+/** Tarama belgesinin üst düzey `override.supplement` alanı (Firebase'den elle yazılır). */
+function overrideOf(data: any): boolean | null {
+    const v = data?.override?.supplement;
+    return v === true || v === false ? v : null;
 }

@@ -352,7 +352,8 @@
             "gluten_free": "Glutensiz",
             "gluten_free_desc": "Glüten hassasiyeti olanlar için uygundur.",
             "lactose_free": "Laktozsuz",
-            "lactose_free_desc": "Laktoz içermez, süt ürünleri hassasiyetine uygun."
+            "lactose_free_desc": "Laktoz içermez, süt ürünleri hassasiyetine uygun.",
+            "supplement": "Takviye Edici Gıda"
         },
         "scores": {
             "safety": "GÜVENLİK",
@@ -516,7 +517,8 @@
         "ask_guru": "Guru'ya Sor",
         "ring": {
             "safety": "Ürün Puanı",
-            "compat": "Uyum Skoru"
+            "compat": "Uyum Skoru",
+            "supplement": "Takviye"
         },
         "actions": {
             "compare": "Karşılaştır",
@@ -1082,11 +1084,15 @@
             "life_high_sugar": "100 {{unit}} üründe {{sugar}} g şeker var: yüksek.",
             "life_high_salt": "100 {{unit}} üründe {{salt}} g tuz var: yüksek.",
             "life_ok": "Bu yaş dönemi için sakıncalı bir içerik bulunmadı.",
-            "life_unknown": "İçerik listesi tam okunamadı, yaş dönemi kuralları doğrulanamadı."
+            "life_unknown": "İçerik listesi tam okunamadı, yaş dönemi kuralları doğrulanamadı.",
+            "supp_amount": "Takviyelerde besin miktarına göre değerlendirme yapılmaz.",
+            "supp_pattern": "Takviyeler bu beslenme düzenine göre değerlendirilmez.",
+            "life_supplement": "Bu dönem için uygunluğu bilinmiyor. Kullanım ve doz için doktorunuza ya da eczacınıza danışın."
         },
         "summary": {
             "satisfied": "Profilinizdeki bütün koşullar karşılanıyor.",
-            "more": "{{count}} bulgu daha var."
+            "more": "{{count}} bulgu daha var.",
+            "satisfied_supplement": "Profilinizdeki diyet ve alerjen koşullarına uyuyor. Takviyenin size uygunluğunu değerlendirmez."
         },
         "family": {
             "violated": "Ailede {{count}} kişi için uygun değil: {{names}}",
@@ -1163,11 +1169,36 @@
             "group_beverage": "İçecek kuralıyla puanlandı.",
             "group_cheese": "Peynir kuralıyla puanlandı.",
             "group_red_meat": "Kırmızı et kuralıyla puanlandı.",
-            "legacy": "Bu kayıt eski yöntemle puanlandı, döküm yok. Yeniden tarayın."
+            "legacy": "Bu kayıt eski yöntemle puanlandı, döküm yok. Yeniden tarayın.",
+            "supplement": "Takviyeler 100 gram üzerinden puanlanmaz. Günlük doz birkaç gramdır, besin puanı bu ürünü anlatmaz.",
+            "supplement_evidence": "Etikette: {{text}}",
+            "supplement_override": "Ürün türü inceleme sonrası düzeltildi."
         },
         "statements": {
             "contains": "Etikette beyan edilen alerjenler: {{items}}",
             "may_contain": "Eser miktarda içerebilir: {{items}}"
         }
+    },
+    "feedback": {
+        "link": "Bu sonuçta hata mı var? Bize bildir",
+        "title": "Hatayı bize bildirin",
+        "subtitle": "Sonucun bilgileri bize ulaşır. İnceleyip hata varsa düzeltiriz.",
+        "reasonLabel": "Ne yanlış? (isteğe bağlı)",
+        "reasons": {
+            "type": "Ürün türü",
+            "ingredients": "İçerik okuma",
+            "score": "Puan",
+            "other": "Diğer"
+        },
+        "notePlaceholder": "Not ekleyin (isteğe bağlı)",
+        "privacy": "Gönderilenler: ürün bilgisi, tarama sonucu, profil ayarları ve notunuz. Aile üyelerinin adları gönderilmez.",
+        "send": "Gönder",
+        "cancel": "Vazgeç",
+        "sending": "Gönderiliyor...",
+        "close": "Kapat",
+        "thanks": "Teşekkürler. Geri bildiriminiz incelenecek, hata varsa düzeltilecek.",
+        "sent": "Geri bildiriminiz alındı",
+        "error": "Gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+        "limit": "Bugünkü geri bildirim sınırına ulaştınız. Yarın tekrar deneyebilirsiniz."
     }
 }

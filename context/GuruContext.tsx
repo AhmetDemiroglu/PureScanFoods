@@ -21,6 +21,8 @@ export interface ActiveProduct {
     brand: string;
     /** Ürün puanı; bilinmiyorsa null. */
     score: number | null;
+    /** Takviye edici gıda: puanlanmaz. */
+    supplement?: boolean;
     /** Ana profilin kararı (motorun başlığı); profil yoksa boş. */
     verdict: string;
     ingredients?: string[];

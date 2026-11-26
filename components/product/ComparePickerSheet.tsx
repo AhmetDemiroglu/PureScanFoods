@@ -11,7 +11,8 @@ import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
 import { getScanHistoryFromDB, ScanResult } from "../../lib/firestore";
 import { TempStore } from "../../lib/tempStore";
-import { getScoreColor, formatScore } from "../../lib/scoreLevel";
+import { getScoreColor } from "../../lib/scoreLevel";
+import ScoreValue from "../ui/ScoreValue";
 import { scanToResultData, scanSummary } from "../../lib/scanHistory";
 import { useUser } from "../../context/UserContext";
 
@@ -118,7 +119,7 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
         {!!summary.verdict && <Text style={styles.rowVerdict} numberOfLines={1}>{summary.verdict}</Text>}
       </View>
       <View style={[styles.scorePill, { backgroundColor: getScoreColor(summary.score) }]}>
-        <Text style={styles.scorePillText}>{formatScore(summary.score)}</Text>
+        <ScoreValue score={summary.score} supplement={summary.supplement} style={styles.scorePillText} />
       </View>
     </TouchableOpacity>
     );

@@ -12,7 +12,9 @@ Read the product name and brand exactly as printed on the package into "product_
 Find the INGREDIENT LIST on the image. Return each ingredient as a separate item in "ingredients", in printed order, in the package language.
 Keep sub-ingredients inside the item with parentheses, and keep percentages and E-numbers. Do not translate, summarize or skip any ingredient, including minor ones and additives.
 List allergen warnings ("may contain", "içerebilir") as items in "allergen_notes".
+Vitamin, mineral and herbal products in capsules, tablets, drops or powder are food packages too.
 If the image is not a food package or the ingredient list is not legible, set "legible" to false and return empty arrays.
+In "headings" copy every title-like line visible on the package exactly as printed, in the package language: the product name line, any line printed under or near the name, section titles, table titles and table column headers. Do not translate, summarize or add lines that are not printed.
 If a nutrition table is visible, return every row with its unit as short "name: value unit" items in "nutrition" (e.g. "Carbohydrate: 63 g", "Salt: 0.1 g", "Energy: 1255 kJ / 300 kcal"); otherwise an empty array. Never write a value that is not printed.
 In "nutrition_basis" write how the table is printed: per_100g, per_100ml, per_serving or unknown. If both 100 g and serving columns exist, return the 100 g column and per_100g. In "serving_size" write the printed serving text ("" if none).`;
 
@@ -28,12 +30,13 @@ const LABEL_SCHEMA = {
         nutrition: { type: "array", items: { type: "string" } },
         nutrition_basis: { type: "string", enum: ["per_100g", "per_100ml", "per_serving", "unknown"] },
         serving_size: { type: "string" },
+        headings: { type: "array", items: { type: "string" } },
     },
-    required: ["isFood", "legible", "product_name", "brand", "ingredients", "allergen_notes", "nutrition", "nutrition_basis", "serving_size"],
+    required: ["isFood", "legible", "product_name", "brand", "ingredients", "allergen_notes", "nutrition", "nutrition_basis", "serving_size", "headings"],
 };
 
 export type LabelReadResult =
-    | { status: "ok"; productName: string; brand: string; ingredients: string[]; allergenNotes: string[]; nutrition: string[]; nutritionBasis: string; servingSize: string }
+    | { status: "ok"; productName: string; brand: string; ingredients: string[]; allergenNotes: string[]; nutrition: string[]; nutritionBasis: string; servingSize: string; headings: string[] }
     | { status: "notFood" }
     | { status: "failed"; reason: string };
 
@@ -73,6 +76,8 @@ export const readIngredientLabel = async (base64Image: string): Promise<LabelRea
             nutrition: Array.isArray(data.nutrition) ? data.nutrition.map(String) : [],
             nutritionBasis: typeof data.nutrition_basis === "string" ? data.nutrition_basis : "unknown",
             servingSize: typeof data.serving_size === "string" ? data.serving_size.trim() : "",
+            // Basılı başlık satırları: takviye tanıma bunlarda yasal adı arar (lib/engine/supplement.ts).
+            headings: Array.isArray(data.headings) ? data.headings.map((h: unknown) => String(h).trim()).filter(Boolean).slice(0, 30) : [],
         };
     } catch (error: any) {
         return { status: "failed", reason: error?.message || "error" };

@@ -41,6 +41,8 @@ import { recordSuccessfulScan, shouldShowSoftPrompt, markSoftPromptShown, markRa
 import ConsumptionReveal from "../components/product/ConsumptionReveal";
 import PaywallModal from "../components/ui/PaywallModal";
 import * as haptics from "../lib/haptics";
+import FeedbackModal from "../components/feedback/FeedbackModal";
+import { sendFeedback, type FeedbackReason } from "../lib/feedback";
 
 const IMAGE_HEIGHT = 280;
 /** Alttaki sabit eylem çubuğunun yüksekliği (Guru'ya Sor, Karşılaştır, Tekrar Çek). */
@@ -103,6 +105,7 @@ export default function ProductResultScreen() {
     const [showComparePicker, setShowComparePicker] = useState(false);
     const { user, deviceId, userProfile, isPremium } = useAuth();
     const [showNutriInfo, setShowNutriInfo] = useState(false);
+    const [showFeedback, setShowFeedback] = useState(false);
 
     const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
@@ -152,7 +155,7 @@ export default function ProductResultScreen() {
     }, [showReviewPrompt]);
     const reviewBlocking = !reviewDecided || (reviewWantsRef.current && (!reviewSeen || showReviewPrompt));
     useTour("result", RESULT_TOUR, {
-        ready: isFocused && !(isAdLoading && !isPremium) && !reviewBlocking && !showResultPaywall && !showComparePicker && !showDetailModal && !showNutriInfo,
+        ready: isFocused && !(isAdLoading && !isPremium) && !reviewBlocking && !showResultPaywall && !showComparePicker && !showDetailModal && !showNutriInfo && !showFeedback,
         delay: 900,
     });
 
@@ -384,6 +387,8 @@ export default function ProductResultScreen() {
         const SUPPORTED_DIETS = ['KETO', 'LOW_CARB', 'ATKINS', 'DUKAN'];
         const mainUserDiet = profilesData['main_user']?.diet;
         if (!mainUserDiet || !SUPPORTED_DIETS.includes(mainUserDiet)) return null;
+        // Takviyede karbonhidrat hesabı gösterilmez: kural zaten "?" der, 100 g değeri dozu anlatmaz.
+        if (decision.product.kind === "supplement") return null;
         const dietRule = decision.owner?.rules.find((r) => r.ruleId === `diet:${mainUserDiet}`);
         if (!dietRule) return null;
 
@@ -469,6 +474,8 @@ export default function ProductResultScreen() {
     const ownerReport = decision.owner;
     const mainHasProfile = !!ownerReport && ownerReport.status !== "none";
     const productScore = decision.product.score;
+    // Takviye edici gıda: halkada sayı yerine "Takviye" (lib/engine/supplement.ts).
+    const isSupplement = decision.product.kind === "supplement";
     const displayScore = ownerReport?.score ?? null;
     const displayVerdict = ownerReport?.title || t("results.analysis.status.uncertain");
     const displaySummary = ownerReport?.summary || "";
@@ -478,8 +485,8 @@ export default function ProductResultScreen() {
     const QUALITY_NOTE_KEYS = ["off_stale", "off_other_country", "nutrition_serving_unknown", "nutrition_inconsistent"];
     const resultNotes: string[] = [];
     if (decision.product.confidence === "estimated") resultNotes.push(t("engine.note.estimated"));
-    if (decision.product.confidence === "legacy" || facts.quality.includes("legacy")) resultNotes.push(t("engine.note.legacy"));
-    for (const q of facts.quality) if (QUALITY_NOTE_KEYS.includes(q)) resultNotes.push(t(`engine.note.${q}`));
+    if (decision.product.confidence === "legacy" || decision.quality.includes("legacy")) resultNotes.push(t("engine.note.legacy"));
+    for (const q of decision.quality) if (QUALITY_NOTE_KEYS.includes(q)) resultNotes.push(t(`engine.note.${q}`));
 
     // Nutri-Score: ölçülmüş besin değeriyle kodun hesapladığı sınıf (2023 algoritması). Tahminle gösterilmez.
     // Eski kayıtta yalnız saklı OFF notu vardır.
@@ -528,6 +535,7 @@ export default function ProductResultScreen() {
             name: product.name || t("results.unknownProduct"),
             brand: product.brand || t("results.unknownBrand"),
             score: productScore,
+            supplement: isSupplement,
             verdict: mainHasProfile ? displayVerdict : "",
             ingredients: ingredientNames,
             imageUrl: imageUri,
@@ -578,10 +586,10 @@ export default function ProductResultScreen() {
 
                     {/* Badge Pills */}
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.badgesScroll} contentContainerStyle={styles.badgesList}>
-                        {product.isFood ? (
+                        {product.isFood || isSupplement ? (
                             <View style={[styles.badge, styles.badgeFood]}>
-                                <Ionicons name="leaf" size={11} color={isDark ? '#34D399' : '#059669'} />
-                                <Text style={[styles.badgeText, { color: isDark ? '#34D399' : '#059669' }]}>{t("results.badges.food")}</Text>
+                                <Ionicons name={isSupplement ? "medical" : "leaf"} size={11} color={isDark ? '#34D399' : '#059669'} />
+                                <Text style={[styles.badgeText, { color: isDark ? '#34D399' : '#059669' }]}>{t(isSupplement ? "results.badges.supplement" : "results.badges.food")}</Text>
                             </View>
                         ) : (
                             <View style={[styles.badge, styles.badgeNonFood]}>
@@ -606,6 +614,7 @@ export default function ProductResultScreen() {
                     <View {...scoreTarget} style={[styles.scoreZone, !mainHasProfile && styles.scoreZoneSingle]}>
                         <ScoreRing
                             score={productScore}
+                            centerLabel={isSupplement ? t("results.ring.supplement") : undefined}
                             label={t("results.ring.safety", { defaultValue: isTr ? 'Güvenlik Skoru' : isEs ? 'Seguridad' : 'Safety Score' })}
                             size={130}
                             strokeWidth={10}
@@ -730,6 +739,18 @@ export default function ProductResultScreen() {
                         unit={facts.nutrition.basis === "per100ml" ? "ml" : "g"}
                     />
                 </View>
+
+                {/* Geri bildirim: her sonuçta. Veriler e-postayla geliştiriciye gider (functions/src/index.ts submitFeedback). */}
+                <TouchableOpacity
+                    style={styles.feedbackRow}
+                    onPress={() => { haptics.selection(); setShowFeedback(true); }}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                >
+                    <Ionicons name="flag-outline" size={16} color={colors.primary} />
+                    <Text style={styles.feedbackText}>{t("feedback.link")}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
+                </TouchableOpacity>
 
                 {/* Disclaimer */}
                 <View style={styles.footerNote}>
@@ -981,6 +1002,22 @@ export default function ProductResultScreen() {
                 current={{ data, image: imageUri || "" }}
             />
 
+            <FeedbackModal
+                visible={showFeedback}
+                onClose={() => setShowFeedback(false)}
+                onSubmit={(reason: FeedbackReason | null, note: string) => sendFeedback({
+                    reason,
+                    note,
+                    scanId: savedScanId || data.scanId || null,
+                    lang: langKey,
+                    product: { name: product.name || "", brand: product.brand || "" },
+                    imageUrl: imageUri || null,
+                    facts,
+                    decision,
+                    members: memberRefs(familyMembers, profilesData),
+                })}
+            />
+
             <ReviewPromptModal
                 visible={showReviewPrompt}
                 onRate={handleReviewRate}
@@ -1216,6 +1253,12 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     detailZone: { marginTop: 24 },
 
     // ── Footer Notes ──
+    feedbackRow: {
+        flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, marginTop: 16,
+        paddingHorizontal: 14, paddingVertical: 13, borderRadius: 14,
+        borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
+    },
+    feedbackText: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.secondary },
     footerNote: {
         flexDirection: 'row', gap: 10, marginHorizontal: 20, marginTop: 16,
         padding: 14, borderRadius: 14,

@@ -56,6 +56,7 @@ export const ANALYSIS_SCHEMA = {
             properties: {
                 ingredients_full_text: str,
                 ingredients_complete: bool,
+                label_headings: { type: "array", items: str },
                 ingredients: {
                     type: "array",
                     items: {
@@ -100,7 +101,7 @@ export const ANALYSIS_SCHEMA = {
                     required: ["contains", "may_contain", "raw"],
                 },
             },
-            required: ["ingredients_full_text", "ingredients_complete", "ingredients", "additives", "processing", "allergen_statements"],
+            required: ["ingredients_full_text", "ingredients_complete", "label_headings", "ingredients", "additives", "processing", "allergen_statements"],
         },
         nutrition_facts: {
             type: "object",

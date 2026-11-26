@@ -31,6 +31,8 @@ interface Ctx {
     drink: boolean;
     /** Liste tam okundu ve her içerik sınıflandırıldı: içerik tabanlı "uygun" için şart. */
     allClassified: boolean;
+    /** Takviye edici gıda: miktar ve beslenme düzeni kuralları yorum yapmaz, yalnız içerik varlığına bakılır. */
+    supplement: boolean;
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -55,6 +57,8 @@ function carbRule(c: Ctx, diet: "KETO" | "ATKINS" | "LOW_CARB"): RuleResult {
     const id = `diet:${diet}`;
     const budget = CARB_BUDGET_G[diet];
     const dietName = c.t(`diets.${diet}`);
+    // Takviyede miktar yorumu yok: 100 g değeri günlük birkaç gramlık dozu anlatmaz.
+    if (c.supplement) return rule(id, "diet", "unknown", c.t("engine.rule.supp_amount"), "none");
     const carbs = measured(c, "carbs");
     if (carbs != null) {
         const net = Math.max(0, carbs - (measured(c, "fiber") ?? 0));
@@ -84,6 +88,7 @@ function carbRule(c: Ctx, diet: "KETO" | "ATKINS" | "LOW_CARB"): RuleResult {
 
 function dukanRule(c: Ctx): RuleResult {
     const id = "diet:DUKAN";
+    if (c.supplement) return rule(id, "diet", "unknown", c.t("engine.rule.supp_amount"), "none");
     const bad = withTags(c, ["added_sugar", "refined_grain", "whole_grain", "starch", "dried_fruit", "palm_oil", "vegetable_oil", "animal_fat"]);
     if (bad.length) return rule(id, "diet", "caution", c.t("engine.rule.dukan_caution", { items: names(bad) }), "ingredients", bad.map((b) => b.name));
     const fat = measured(c, "fat");
@@ -98,7 +103,7 @@ function sugarFreeRule(c: Ctx): RuleResult {
     const id = "diet:SUGAR_FREE";
     const added = withTags(c, ["added_sugar", "honey", "fruit_juice"]);
     if (added.length) return rule(id, "diet", "violated", c.t("engine.rule.sugar_added", { items: names(added) }), "ingredients", added.map((a) => a.name));
-    const sugar = measured(c, "sugar");
+    const sugar = c.supplement ? null : measured(c, "sugar");
     const low = c.drink ? EU_CLAIMS.lowSugarsLiquid : EU_CLAIMS.lowSugarsSolid;
     if (sugar != null) {
         if (sugar <= EU_CLAIMS.sugarsFree) return rule(id, "diet", "satisfied", c.t("engine.rule.sugar_measured_free", { unit: c.unit, sugar: r1(sugar) }), "measured");
@@ -114,6 +119,7 @@ function sugarFreeRule(c: Ctx): RuleResult {
 
 function lowSodiumRule(c: Ctx): RuleResult {
     const id = "diet:LOW_SODIUM";
+    if (c.supplement) return rule(id, "diet", "unknown", c.t("engine.rule.supp_amount"), "none");
     const high = c.drink ? UK_FOP_HIGH.drink.salt : UK_FOP_HIGH.food.salt;
     const salt = measured(c, "salt");
     if (salt != null) {
@@ -216,6 +222,7 @@ function dairyFreeRule(c: Ctx): RuleResult {
 
 function mediterraneanRule(c: Ctx): RuleResult {
     const id = "diet:MEDITERRANEAN";
+    if (c.supplement) return rule(id, "diet", "unknown", c.t("engine.rule.supp_pattern"), "none");
     const top3 = c.f.ingredients.filter((i) => i.parent == null).slice(0, 3);
     const flagged = withTags(c, ["hydrogenated_partial", "palm_oil", "processed_meat"]).concat(top3.filter((i) => i.tags.includes("added_sugar")));
     if (flagged.length) return rule(id, "diet", "caution", c.t("engine.rule.med_caution", { items: names(flagged) }), "ingredients", flagged.map((x) => x.name));
@@ -230,6 +237,7 @@ function mediterraneanRule(c: Ctx): RuleResult {
 const COOKED_TERMS = ["roasted", "baked", "fried", "pasteurized", "pasteurised", "cooked", "toasted", "kavrulmuş", "fırınlanmış", "kızartılmış", "pastörize", "pişmiş", "tostado", "horneado", "frito", "pasteurizado", "cocido"];
 function rawFoodRule(c: Ctx): RuleResult {
     const id = "diet:RAW_FOOD";
+    if (c.supplement) return rule(id, "diet", "unknown", c.t("engine.rule.supp_pattern"), "none");
     const cooked = c.f.ingredients.filter((i) => COOKED_TERMS.some((term) => hasTerm(fold(`${i.tech} ${i.name}`), term)));
     if (cooked.length) return rule(id, "diet", "violated", c.t("engine.rule.raw_violated", { items: names(cooked) }), "ingredients", cooked.map((x) => x.name));
     if (c.f.nova.group === 3 || c.f.nova.group === 4) return rule(id, "diet", "caution", c.t("engine.rule.raw_caution"), "ingredients");
@@ -353,6 +361,7 @@ const SALT_STAGES: LifeStageType[] = ["TODDLER_1_3", "CHILD_3_12", "TEEN", "ELDE
 
 function lifeStageRule(c: Ctx, stage: LifeStageType): RuleResult {
     const id = `life:${stage}`;
+    if (c.supplement) return supplementLifeStageRule(c, stage);
     if (stage === "INFANT_0_6") {
         if (c.f.category === "infant_formula") {
             return c.allClassified
@@ -388,6 +397,31 @@ function lifeStageRule(c: Ctx, stage: LifeStageType): RuleResult {
     return rule(id, "lifestage", "satisfied", c.t("engine.rule.life_ok"), "ingredients");
 }
 
+/**
+ * Takviyede yaş dönemi: içerikte bilinen bir tehlike (alkol, kafein, 1 yaş altında bal, Southampton renkleri) varsa
+ * uyarı kalır. Yoksa "bilinmiyor": takviyenin bu dönemde uygunluğu ve dozu kişiye özeldir, "uygun" denmez.
+ * 0-6 ayda "yalnız anne sütü ya da formül" ihlali takviyeye uygulanmaz (ör. bebeklere verilen D vitamini damlası).
+ */
+function supplementLifeStageRule(c: Ctx, stage: LifeStageType): RuleResult {
+    const id = `life:${stage}`;
+    const checks = LIFE_CHECKS[stage === "INFANT_0_6" ? "INFANT_6_12" : stage] || [];
+    const hits: RuleResult[] = [];
+    for (const check of checks) {
+        const found = withTags(c, check.tags, check.filter);
+        if (found.length) hits.push(rule(id, "lifestage", check.verdict, c.t(`engine.rule.life_${check.key}`, { items: names(found) }), "ingredients", found.map((x) => x.name)));
+    }
+    if (CHILD_STAGES.includes(stage) || stage === "INFANT_6_12" || stage === "INFANT_0_6") {
+        const colours = c.f.additives.filter((code) => SOUTHAMPTON_COLOURS.includes(code));
+        if (colours.length) hits.push(rule(id, "lifestage", "caution", c.t("engine.rule.life_southampton", { items: colours.join(", ") }), "ingredients", colours));
+    }
+    if (hits.length) {
+        hits.sort((a, b) => VERDICT_RANK[b.verdict] - VERDICT_RANK[a.verdict]);
+        const worst = hits[0];
+        return { ...worst, evidence: hits.flatMap((h) => h.evidence), message: hits.map((h) => h.message).join(" ") };
+    }
+    return rule(id, "lifestage", "unknown", c.t("engine.rule.life_supplement"), "none");
+}
+
 /* ───────────── Profil raporu ───────────── */
 export const VERDICT_RANK: Record<RuleVerdict, number> = { satisfied: 0, unknown: 1, caution: 2, violated: 3 };
 export const STATUS_COLOR: Record<ProfileStatus, string> = {
@@ -411,6 +445,7 @@ export function makeContext(f: ProductFacts, t: T): Ctx {
         f, t, drink,
         unit: drink ? "ml" : "g",
         allClassified: f.ingredientsComplete && f.ingredients.length > 0 && f.ingredients.every((i) => i.classified),
+        supplement: !!f.supplement?.is,
     };
 }
 
@@ -443,7 +478,7 @@ export function evaluateProfile(f: ProductFacts, profile: ProfileInput | undefin
     const status: ProfileStatus = worst;
     const lead = rules.filter((r) => r.verdict === worst);
     let summary: string;
-    if (status === "satisfied") summary = t("engine.summary.satisfied");
+    if (status === "satisfied") summary = t(f.supplement?.is ? "engine.summary.satisfied_supplement" : "engine.summary.satisfied");
     else {
         const others = rules.filter((r) => r.verdict !== "satisfied").length - 1;
         summary = lead[0].message + (others > 0 ? ` ${t("engine.summary.more", { count: others })}` : "");

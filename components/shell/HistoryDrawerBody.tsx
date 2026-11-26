@@ -18,7 +18,8 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../context/ThemeContext';
 import { useShell } from '../../context/ShellContext';
 import * as haptics from '../../lib/haptics';
-import { getScoreColor, getScoreBg, formatScore } from '../../lib/scoreLevel';
+import { getScoreColor, getScoreBg } from '../../lib/scoreLevel';
+import ScoreValue from '../ui/ScoreValue';
 
 
 
@@ -205,7 +206,7 @@ export default function HistoryDrawerBody() {
 
           {/* Score Badge - Overlay */}
           <View style={[styles.scoreBadge, { backgroundColor: scoreColor }]}>
-            <Text style={styles.scoreBadgeText}>{formatScore(summary.score)}</Text>
+            <ScoreValue score={summary.score} supplement={summary.supplement} style={styles.scoreBadgeText} />
           </View>
 
           {/* Date - Overlay */}

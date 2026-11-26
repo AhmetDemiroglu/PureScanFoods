@@ -8,7 +8,8 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { Text } from "../ui/AppText";
 import { useTheme } from "../../context/ThemeContext";
-import { getScoreBg, getScoreColor, formatScore } from "../../lib/scoreLevel";
+import { getScoreBg, getScoreColor } from "../../lib/scoreLevel";
+import ScoreValue from "../ui/ScoreValue";
 import type { ScanResult } from "../../lib/firestore";
 import { scanSummary } from "../../lib/scanHistory";
 import { useUser } from "../../context/UserContext";
@@ -19,7 +20,7 @@ export default function LastScanStrip({ item, onPress }: { item: ScanResult; onP
   const { t, i18n } = useTranslation();
   const { colors, isDark } = useTheme();
   const { profilesData } = useUser();
-  const { score } = scanSummary(item, profilesData["main_user"], t, i18n.language);
+  const { score, supplement } = scanSummary(item, profilesData["main_user"], t, i18n.language);
   const color = getScoreColor(score);
 
   return (
@@ -53,9 +54,7 @@ export default function LastScanStrip({ item, onPress }: { item: ScanResult; onP
           </Text>
         </View>
         <View style={[styles.score, { backgroundColor: getScoreBg(score, isDark) }]}>
-          <Text style={[styles.scoreText, { color }]} maxFontSizeMultiplier={1.1}>
-            {formatScore(score)}
-          </Text>
+          <ScoreValue score={score} supplement={supplement} style={[styles.scoreText, { color }]} color={color} iconSize={15} maxFontSizeMultiplier={1.1} />
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
       </Pressable>

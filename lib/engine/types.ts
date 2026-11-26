@@ -85,6 +85,23 @@ export interface ProductFacts {
     quality: QualityNote[];
     /** Eski kayıtta saklı güvenlik puanı (yalnız geçiş için). */
     legacyScore?: number | null;
+    /** Etikette basılı metin (takviye tanıma için). Etiket okuyucunun basılı adı, başlık satırları, OFF takviye kategorisi. */
+    label?: LabelText;
+    /** Takviye edici gıda kararı (lib/engine/supplement.ts). Yoksa gıda sayılır. */
+    supplement?: SupplementFacts;
+}
+
+export interface LabelText {
+    names: string[];
+    headings: string[];
+    offTags: string[];
+}
+
+export interface SupplementFacts {
+    is: boolean;
+    /** Kararın dayandığı basılı metin ("Takviye Edici Gıda") ya da iki işaret ("Yumuşak Kapsül", "1 kapsülde"). */
+    evidence: string[];
+    source: "name" | "signals" | "override" | null;
 }
 
 /* ───────────── Profil ───────────── */
@@ -145,6 +162,10 @@ export interface NutriScoreResult {
 }
 
 export interface ProductScore {
+    /** "supplement": takviye edici gıda, puanlanmaz (Nutri-Score 100 g içindir, takviyenin günlük dozu birkaç gramdır). */
+    kind: "food" | "supplement";
+    /** Takviye kararının dayandığı basılı metin (kartta gösterilir). */
+    supplementEvidence: string[];
     score: number | null;
     confidence: Confidence;
     nutriscore: NutriScoreResult | null;

@@ -1,5 +1,12 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { createTransport } from "nodemailer";
+import { feedbackSubject, feedbackText } from "./feedbackMail";
+
+initializeApp();
 
 interface GeminiRequest {
     endpoint: string;
@@ -66,5 +73,114 @@ export const geminiProxy = onCall(
             if (error instanceof HttpsError) throw error;
             throw new HttpsError("internal", error?.message || "Unknown server error.");
         }
+    },
+);
+
+/* ───────────── Sonuç geri bildirimi ─────────────
+ * Uygulama sonuç ekranından çağırır. Kayıt önce feedback/{id} belgesine yazılır, sonra geliştiriciye e-posta gider.
+ * E-posta başarısız olsa da kayıt kalır (status: "mail_failed"). Firestore kuralı gerekmez: yazmayı sunucu yapar.
+ * Sırlar: SMTP_HOST ("smtp.ornek.com" ya da "smtp.ornek.com:587"), SMTP_USER, SMTP_PASS.
+ */
+const FEEDBACK_TO = "info@septimuslab.com";
+const FEEDBACK_DAILY_LIMIT = 10;
+const FEEDBACK_MAX_BYTES = 400_000;
+const FEEDBACK_REASONS = new Set(["type", "ingredients", "score", "other"]);
+
+export const submitFeedback = onCall(
+    {
+        region: REGION,
+        cors: true,
+        secrets: ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"],
+        timeoutSeconds: 60,
+        memory: "256MiB",
+    },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const uid = request.auth.uid;
+        const payload = (request.data || {}) as any;
+
+        const json = JSON.stringify(payload);
+        if (json.length > FEEDBACK_MAX_BYTES) throw new HttpsError("invalid-argument", "Payload too large.");
+        const reason = typeof payload.reason === "string" && FEEDBACK_REASONS.has(payload.reason) ? payload.reason : null;
+        const note = typeof payload.note === "string" ? payload.note.slice(0, 1000) : "";
+        const scanId = typeof payload.scanId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(payload.scanId) ? payload.scanId : null;
+        payload.reason = reason;
+        payload.note = note;
+
+        const db = getFirestore();
+
+        // Günlük sınır: kullanıcı başına FEEDBACK_DAILY_LIMIT kayıt (İstanbul günü).
+        const day = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+        const limitRef = db.doc(`feedback_limits/${uid}`);
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(limitRef);
+            const cur = snap.exists && snap.get("day") === day ? Number(snap.get("count") || 0) : 0;
+            if (cur >= FEEDBACK_DAILY_LIMIT) throw new HttpsError("resource-exhausted", "Daily feedback limit reached.");
+            tx.set(limitRef, { day, count: cur + 1 });
+        });
+
+        // Tarama kaydı bu kullanıcıya aitse fotoğraf bağlantısı oradan alınır.
+        let scanPath: string | null = null;
+        let imageUrl: string | null = typeof payload.product?.imageUrl === "string" ? payload.product.imageUrl : null;
+        if (scanId) {
+            const scanSnap = await db.doc(`users/${uid}/scans/${scanId}`).get();
+            if (scanSnap.exists) {
+                scanPath = scanSnap.ref.path;
+                imageUrl = scanSnap.get("imageUrl") || imageUrl;
+            }
+        }
+
+        let email: string | null = null;
+        try {
+            email = (await getAuth().getUser(uid)).email ?? null;
+        } catch {
+            email = null;
+        }
+
+        const ref = db.collection("feedback").doc();
+        const createdAt = new Date();
+        await ref.set({
+            uid,
+            email,
+            createdAt: FieldValue.serverTimestamp(),
+            status: "new",
+            reason,
+            note,
+            scanId,
+            scanPath,
+            imageUrl,
+            productName: String(payload.product?.name || "").slice(0, 200),
+            kind: payload.result?.kind === "supplement" ? "supplement" : "food",
+            appVersion: String(payload.app?.version || ""),
+            platform: String(payload.app?.platform || ""),
+            // Tam veri tek metin alanında: iç içe alanlar dizinlenmesin, belge sınırı aşılmasın.
+            payloadJson: json,
+        });
+
+        const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "";
+        const mailInput = { feedbackId: ref.id, uid, email, projectId, scanPath, imageUrl, createdAt, payload };
+        try {
+            const [host, portRaw] = String(process.env.SMTP_HOST || "").split(":");
+            const port = Number(portRaw) || 465;
+            const transport = createTransport({
+                host,
+                port,
+                secure: port === 465,
+                auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+            });
+            await transport.sendMail({
+                from: `PureScan Geri Bildirim <${process.env.SMTP_USER}>`,
+                to: FEEDBACK_TO,
+                replyTo: email || undefined,
+                subject: feedbackSubject(mailInput),
+                text: feedbackText(mailInput),
+                attachments: [{ filename: "feedback.json", content: JSON.stringify(payload, null, 2), contentType: "application/json" }],
+            });
+            await ref.update({ status: "mailed" });
+        } catch (error: any) {
+            logger.error("submitFeedback mail failed:", error?.message || error);
+            await ref.update({ status: "mail_failed", mailError: String(error?.message || error).slice(0, 500) });
+        }
+        return { ok: true, id: ref.id };
     },
 );

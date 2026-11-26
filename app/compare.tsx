@@ -13,6 +13,7 @@ import { enrichAdditives } from "../lib/additiveEnrichment";
 import { getScoreColor } from "../lib/scoreLevel";
 import { factsOf, computeProductScore } from "../lib/engine";
 import { getNovaInfo } from "../constants/additives";
+import ScoreValue from "../components/ui/ScoreValue";
 
 const num = (v: any): number | null =>
   typeof v === "number" && !Number.isNaN(v) ? v : null;
@@ -42,8 +43,9 @@ export default function CompareScreen() {
       brand: d.product?.brand || t("results.unknownBrand"),
       image: side?.image || "",
       safety: num(computeProductScore(f).score),
+      supplement: !!f.supplement?.is,
       nova: d.details?.processing?.classification || "-",
-      novaGroup: f.nova.group,
+      novaGroup: f.supplement?.is ? null : f.nova.group,
       additives: enrichAdditives(d.details?.additives || [], d.details?.ingredients_full_text || "", lang),
       sugar: measured("sugar"),
       sodium: salt != null ? Math.round((salt / 2.5) * 1000) : null,
@@ -142,7 +144,7 @@ export default function CompareScreen() {
       <Text style={styles.headBrand} numberOfLines={1}>{P.brand}</Text>
       <Text style={styles.headName} numberOfLines={2}>{P.name}</Text>
       <View style={[styles.headScore, { backgroundColor: P.safety !== null ? getScoreColor(P.safety) : colors.gray[400] }]}>
-        <Text style={styles.headScoreText}>{P.safety !== null ? P.safety : "?"}</Text>
+        <ScoreValue score={P.safety} supplement={P.supplement} style={styles.headScoreText} />
       </View>
     </View>
   );

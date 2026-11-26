@@ -352,7 +352,8 @@
             "gluten_free": "Sin Gluten",
             "gluten_free_desc": "Apto para personas con sensibilidad al gluten.",
             "lactose_free": "Sin Lactosa",
-            "lactose_free_desc": "Sin lactosa, apto para sensibilidad a lácteos."
+            "lactose_free_desc": "Sin lactosa, apto para sensibilidad a lácteos.",
+            "supplement": "Complemento Alimenticio"
         },
         "scores": {
             "safety": "SEGURIDAD",
@@ -516,7 +517,8 @@
         "ask_guru": "Pregúntale al Gurú",
         "ring": {
             "safety": "Puntuación",
-            "compat": "Compatibilidad"
+            "compat": "Compatibilidad",
+            "supplement": "Complemento"
         },
         "actions": {
             "compare": "Comparar",
@@ -1082,11 +1084,15 @@
             "life_high_sugar": "100 {{unit}} tienen {{sugar}} g de azúcar: alto.",
             "life_high_salt": "100 {{unit}} tienen {{salt}} g de sal: alto.",
             "life_ok": "No se encontró ningún ingrediente preocupante para esta etapa.",
-            "life_unknown": "No se pudo leer toda la lista de ingredientes, no se verificaron las reglas de la etapa."
+            "life_unknown": "No se pudo leer toda la lista de ingredientes, no se verificaron las reglas de la etapa.",
+            "supp_amount": "Los complementos no se evalúan por la cantidad de nutrientes.",
+            "supp_pattern": "Los complementos no se evalúan según este patrón alimentario.",
+            "life_supplement": "Se desconoce si es adecuado para esta etapa. Consulte a su médico o farmacéutico sobre el uso y la dosis."
         },
         "summary": {
             "satisfied": "Se cumplen todas las condiciones de tu perfil.",
-            "more": "{{count}} hallazgo(s) más."
+            "more": "{{count}} hallazgo(s) más.",
+            "satisfied_supplement": "Cumple las condiciones de dieta y alérgenos de su perfil. No evalúa si el complemento es adecuado para usted."
         },
         "family": {
             "violated": "No apto para {{count}} en tu familia: {{names}}",
@@ -1163,11 +1169,36 @@
             "group_beverage": "Puntuado con la regla de bebidas.",
             "group_cheese": "Puntuado con la regla de quesos.",
             "group_red_meat": "Puntuado con la regla de carne roja.",
-            "legacy": "Este registro se puntuó con el método anterior, sin desglose. Vuelve a escanear."
+            "legacy": "Este registro se puntuó con el método anterior, sin desglose. Vuelve a escanear.",
+            "supplement": "Los complementos no se puntúan por 100 gramos. La dosis diaria es de pocos gramos, así que una puntuación nutricional no describe este producto.",
+            "supplement_evidence": "En la etiqueta: {{text}}",
+            "supplement_override": "El tipo de producto se corrigió tras la revisión."
         },
         "statements": {
             "contains": "Alérgenos declarados en la etiqueta: {{items}}",
             "may_contain": "Puede contener trazas de: {{items}}"
         }
+    },
+    "feedback": {
+        "link": "¿Hay un error en este resultado? Avísanos",
+        "title": "Informar de un error",
+        "subtitle": "Los datos del resultado nos llegan. Los revisamos y corregimos cualquier error.",
+        "reasonLabel": "¿Qué está mal? (opcional)",
+        "reasons": {
+            "type": "Tipo de producto",
+            "ingredients": "Lectura de ingredientes",
+            "score": "Puntuación",
+            "other": "Otro"
+        },
+        "notePlaceholder": "Añade una nota (opcional)",
+        "privacy": "Se envía: datos del producto, resultado del escaneo, ajustes del perfil y tu nota. No se envían los nombres de los familiares.",
+        "send": "Enviar",
+        "cancel": "Cancelar",
+        "sending": "Enviando...",
+        "close": "Cerrar",
+        "thanks": "Gracias. Revisaremos tus comentarios y corregiremos cualquier error.",
+        "sent": "Comentario recibido",
+        "error": "No se pudo enviar. Comprueba tu conexión a internet e inténtalo de nuevo.",
+        "limit": "Has alcanzado el límite de comentarios de hoy. Puedes volver a intentarlo mañana."
     }
 }
