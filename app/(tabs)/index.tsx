@@ -1,12 +1,11 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
-import { CameraView, useCameraPermissions } from "expo-camera";
-import { View, Pressable, StyleSheet, TextInput, ActivityIndicator, Modal, TouchableOpacity, Animated, ScrollView, Keyboard, useWindowDimensions } from "react-native";
+import { useCameraPermissions } from "expo-camera";
+import { View, Pressable, StyleSheet, TextInput, Modal, ScrollView, Keyboard, useWindowDimensions } from "react-native";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { Text } from "../../components/ui/AppText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { AppColors } from "../../constants/colors";
@@ -19,7 +18,6 @@ import LastScanStrip from "../../components/home/LastScanStrip";
 import { getScanHistoryFromDB, type ScanResult } from "../../lib/firestore";
 import { scanToResultData } from "../../lib/scanHistory";
 import { computeHomeLayout, LAST_SCAN_STRIP_SPACE } from "../../lib/heroLayout";
-import BrandLogo from "../../components/brand/BrandLogo";
 import { callGemini } from "../../lib/api";
 import { TempStore } from "../../lib/tempStore";
 import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/prompt";
@@ -35,9 +33,8 @@ import { useTour, useTourTarget } from "../../components/tour/TourContext";
 import { HOME_TOUR } from "../../components/tour/tours";
 import * as ImagePicker from "expo-image-picker";
 import * as ScreenOrientation from "expo-screen-orientation";
-import * as ImageManipulator from "expo-image-manipulator";
-import CaptureFrame, { TurnSpin } from "../../components/scan/CaptureFrame";
-import { cropToPixels, frameToCrop, type Frame, type Turn } from "../../components/scan/captureGeometry";
+import ScanCamera, { type CameraShot } from "../../components/scan/ScanCamera";
+import { cropShot, type Shot } from "../../components/scan/cropShot";
 import { useUser } from "../../context/UserContext";
 import { useLocalSearchParams } from "expo-router";
 import { useShell } from '../../context/ShellContext';
@@ -50,15 +47,6 @@ import { useTheme } from "../../context/ThemeContext";
 import { DISPLAY_FONT_SCALE_CAP, FONT_SCALE_CAP, Radii, shadow } from "../../constants/design";
 
 type ScanTab = "camera" | "barcode" | "text";
-
-// Kırpılmış fotoğrafın en uzun kenarı. Çerçeveye kırpınca yazı zaten büyür; bu sınır isteği
-// küçük tutar. Tam kareye göre daha az piksel, etiket başına daha çok piksel.
-const SHOT_MAX_EDGE = 1600;
-const SHOT_QUALITY = 0.7;
-
-/** Analize giden kare: isteğe base64, sonuç ekranına dosya yolu. */
-type Shot = { base64: string; uri: string };
-
 
 // Barkod / metin / fotoğraf analizi: 3.5 Flash-Lite, düşünme "low", şemalı JSON.
 // "minimal" uzun içerik listelerinde madde atlıyordu (2026-11-15, 12 ürün ölçümü).
@@ -87,12 +75,10 @@ export default function ScanScreen() {
   const [activeTab, setActiveTab] = useState<ScanTab>("camera");
   const { user, userProfile, usageStats, isPremium } = useAuth();
   const { familyMembers } = useUser();
-  const [flashOn, setFlashOn] = useState(false);
 
   const { width, fontScale } = useWindowDimensions();
 
   const [permission, requestPermission] = useCameraPermissions();
-  const cameraRef = useRef<CameraView>(null);
   const [isScanning, setIsScanning] = useState(false);
   // Barkod tarayıcı SENKRON kilidi: expo-camera onBarcodeScanned aynı barkodu
   // saniyede birçok kez (her kare) tetikler. `isScanning` state'i async güncellendiği
@@ -125,15 +111,6 @@ export default function ScanScreen() {
   const router = useRouter();
 
   const [showCamera, setShowCamera] = useState(false);
-  // Telefonun fiziksel tutuşu (CaptureFrame yerçekiminden okur). Arayüz dikey kilitli kalır,
-  // çerçeve ve düğme simgeleri buna göre döner.
-  const [camTurn, setCamTurn] = useState<Turn>(0);
-  // Deklanşör anındaki çerçeve: fotoğraf buna göre kırpılır.
-  const captureGeoRef = useRef<Frame | null>(null);
-  // Deklanşöre iki kez basılmasını engelleyen senkron kilit (isScanning async güncellenir).
-  const shootLockRef = useRef(false);
-  const scanLineAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const [barcodeInput, setBarcodeInput] = useState("");
   const [textInput, setTextInput] = useState("");
@@ -527,83 +504,34 @@ export default function ScanScreen() {
     processGeminiResult(apiResult, shownUri, undefined);
   };
 
-  // Çekilen fotoğrafı ekrandaki çerçeveye kırpar, küçültür ve base64 döndürür.
-  // frame=null verilince yalnız küçültür: kırpmanın güvenlik ağı olan tam kare böyle üretilir.
-  //
-  // Kırpma iki gerçeğe dayanır: önizleme ekranı doldurur (kenarlar taşar) ve expo-camera çekimi
-  // telefonun fiziksel yönüne göre düzeltir (iOS videoOrientation, Android targetRotation).
-  // Dönüşüm captureGeometry içinde, sınaması components/scan/__tests__ altında.
-  const cropShot = async (
-    photo: { uri: string; width?: number; height?: number },
-    frame: Frame | null,
-    turn: Turn
-  ): Promise<Shot | null> => {
-    const W = photo.width ?? 0;
-    const H = photo.height ?? 0;
-    const actions: ImageManipulator.Action[] = [];
-    let edgeW = W;
-    let edgeH = H;
+  // Kamera penceresi fotoğrafı çekti: çerçeveye kırpılır ve analize gider. Hata (çekim dahil) shotFailed'e düşer.
+  const handleShot = async ({ photo, frame, turn }: CameraShot) => {
+    setProcessingMode("camera");
+    setIsScanning(true);
+    setShowCamera(false);
 
-    if (frame && W > 0 && H > 0) {
-      const box = cropToPixels(frameToCrop(frame, W, H, turn), W, H);
-      actions.push({ crop: box });
-      edgeW = box.width;
-      edgeH = box.height;
-    }
-    if (Math.max(edgeW, edgeH) > SHOT_MAX_EDGE) {
-      actions.push(edgeW >= edgeH ? { resize: { width: SHOT_MAX_EDGE } } : { resize: { height: SHOT_MAX_EDGE } });
-    }
-
-    const out = await ImageManipulator.manipulateAsync(photo.uri, actions, {
-      compress: SHOT_QUALITY,
-      format: ImageManipulator.SaveFormat.JPEG,
-      base64: true,
-    });
-    return out.base64 ? { base64: out.base64, uri: out.uri } : null;
-  };
-
-  const captureAndAnalyze = async () => {
-    const cam = cameraRef.current;
-    if (!cam || shootLockRef.current || isScanning) return;
-    shootLockRef.current = true;
-
-    const frame = captureGeoRef.current;
-    const turnNow = camTurn;
-
+    let framed: Shot | null = null;
     try {
-      haptics.impactMedium();
-      // skipProcessing KULLANILMAZ: Android'de yön düzeltmesi piksellere işlenmeden gelir ve
-      // bildirilen en/boy ham sensör ölçüsü olur; kırpma o zaman yanlış yerden keser.
-      const photo = await cam.takePictureAsync({ quality: SHOT_QUALITY, shutterSound: false });
-
-      setProcessingMode("camera");
-      setIsScanning(true);
-      setShowCamera(false);
-
-      let framed: Shot | null = null;
-      try {
-        framed = await cropShot(photo, frame, turnNow);
-      } catch (err) {
-        console.warn("Çerçeveye kırpma başarısız, tam kare kullanılıyor:", err);
-      }
-      if (!framed) framed = await cropShot(photo, null, turnNow);
-      if (!framed) throw new Error("Fotoğraf hazırlanamadı");
-
-      await analyzeImageWithGemini(
-        framed.base64,
-        framed.uri,
-        frame ? () => cropShot(photo, null, turnNow) : undefined
-      );
-    } catch (e) {
-      console.error("Çekim hatası:", e);
-      openErrorModal(
-        t("errors.generic", { defaultValue: "Bir hata oluştu." }),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
-      );
-      setIsScanning(false);
-    } finally {
-      shootLockRef.current = false;
+      framed = await cropShot(photo, frame, turn);
+    } catch (err) {
+      console.warn("Çerçeveye kırpma başarısız, tam kare kullanılıyor:", err);
     }
+    if (!framed) framed = await cropShot(photo, null, turn);
+    if (!framed) throw new Error("Fotoğraf hazırlanamadı");
+
+    await analyzeImageWithGemini(
+      framed.base64,
+      framed.uri,
+      frame ? () => cropShot(photo, null, turn) : undefined
+    );
+  };
+  const shotFailed = (e: unknown) => {
+    console.error("Çekim hatası:", e);
+    openErrorModal(
+      t("errors.generic", { defaultValue: "Bir hata oluştu." }),
+      t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+    );
+    setIsScanning(false);
   };
 
   const handleGalleryPick = async () => {
@@ -642,36 +570,6 @@ export default function ScanScreen() {
     }
   }, [params.autoStart]);
 
-  useEffect(() => {
-    let scanLoop: Animated.CompositeAnimation | null = null;
-    let pulseLoop: Animated.CompositeAnimation | null = null;
-
-    if (showCamera) {
-      scanLoop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(scanLineAnim, { toValue: 1, duration: 2000, useNativeDriver: true }),
-          Animated.timing(scanLineAnim, { toValue: 0, duration: 2000, useNativeDriver: true }),
-        ])
-      );
-      scanLoop.start();
-
-      pulseLoop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.1, duration: 1000, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-        ])
-      );
-      pulseLoop.start();
-    }
-
-    return () => {
-      scanLoop?.stop();
-      pulseLoop?.stop();
-      scanLineAnim.stopAnimation();
-      pulseAnim.stopAnimation();
-    };
-  }, [showCamera]);
-
   // Arayüz HER ZAMAN dikey kilitli. Eskiden kamera açılınca kilit açılıyordu; telefonun kendi
   // ekran döndürme kilidi kapalıysa hiçbir şey dönmüyor, açıksa arayüz dönüp çerçeve bozuluyordu.
   // Artık dönen tek şey çekim çerçevesi ve yazılar: telefonun fiziksel tutuşu yerçekiminden okunur,
@@ -679,15 +577,6 @@ export default function ScanScreen() {
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
   }, []);
-
-  // Kamera kapanınca tutuş sıfırlanır: bir sonraki açılışta eski yönden başlamaz.
-  useEffect(() => {
-    if (!showCamera) {
-      setCamTurn(0);
-      captureGeoRef.current = null;
-      shootLockRef.current = false;
-    }
-  }, [showCamera]);
 
   if (isScanning) {
     return (
@@ -770,177 +659,18 @@ export default function ScanScreen() {
             <LastScanStrip item={lastScan} onPress={openLastScan} />
           ) : null}
         </ScrollView>
-        {/* 2. Kamera Modalı */}
-        <Modal
+        {/* 2. Kamera penceresi (sonuç ekranındaki besin tablosu ekleme de aynı pencereyi kullanır) */}
+        <ScanCamera
           visible={showCamera}
-          animationType="slide"
-          supportedOrientations={["portrait"]}
-          onRequestClose={() => setShowCamera(false)}
-        >
-          <View style={styles.cameraContainer}>
-            {/* Kamera */}
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              facing="back"
-              ref={cameraRef}
-              enableTorch={flashOn}
-              // iOS: arayüz dikey kilitli olsa da fotoğraf telefonun fiziksel yönüne göre çekilir.
-              // Eşiği (0.75 g) captureGeometry'deki turnFromGravity ile aynı; çerçeve ile fotoğraf ayrışmaz.
-              responsiveOrientationWhenOrientationLocked
-              onBarcodeScanned={handleCameraBarcodeScanned}
-              barcodeScannerSettings={{
-                barcodeTypes: [
-                  "qr",
-                  "ean13", "ean8",
-                  "upc_e", "upc_a",
-                  "code39", "code128",
-                  "pdf417", "aztec", "datamatrix"
-                ],
-              }}
-            />
-            {/* Üst Gradient Overlay */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={["rgba(0,0,0,0.7)", "transparent"]}
-              style={styles.topOverlay}
-            />
-
-            {/* Alt Gradient Overlay */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={["transparent", "rgba(0,0,0,0.8)"]}
-              style={styles.bottomOverlay}
-            />
-
-            {/* Header. Simgeler yan tutuşta kullanıcıya döner, logo düz kalır. */}
-            <View style={[styles.cameraHeaderNew, { paddingTop: insets.top + 8 }]}>
-              <TouchableOpacity
-                style={styles.closeButtonNew}
-                onPress={() => setShowCamera(false)}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              >
-                <TurnSpin turn={camTurn}>
-                  <Ionicons name="close" size={24} color={colors.white} />
-                </TurnSpin>
-              </TouchableOpacity>
-              <View style={styles.headerTitle}>
-                <BrandLogo variant="compact" height={22} tone="dark" />
-              </View>
-              <View style={{ width: 40 }} />
-            </View>
-
-            {activeTab === "camera" ? (
-              /* Fotoğraf: çerçeve telefonun fiziksel tutuşuna göre şekillenir, köşelerinden
-                 boyutlandırılır ve fotoğraf tam o alandan kırpılır. */
-              <CaptureFrame
-                live={!isScanning}
-                topOffset={insets.top + 52}
-                bottomOffset={142}
-                geoRef={captureGeoRef}
-                onTurnChange={setCamTurn}
-              />
-            ) : (
-              /* Barkod: barkod her yönde okunduğu için sabit çerçeve yeterli. */
-              <>
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.scanFrameContainer,
-                    {
-                      width: width * 0.85,
-                      height: 180,
-                      marginLeft: -(width * 0.85) / 2,
-                      marginTop: -90,
-                    },
-                  ]}
-                >
-                  <View style={[styles.corner, styles.cornerTL]} />
-                  <View style={[styles.corner, styles.cornerTR]} />
-                  <View style={[styles.corner, styles.cornerBL]} />
-                  <View style={[styles.corner, styles.cornerBR]} />
-
-                  <Animated.View
-                    style={[
-                      styles.scanLine,
-                      {
-                        transform: [
-                          {
-                            translateY: scanLineAnim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0, 160],
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  />
-
-                  <View style={styles.centerIcon}>
-                    <Ionicons name="barcode-outline" size={32} color="rgba(255,255,255,0.3)" />
-                  </View>
-                </View>
-
-                <View pointerEvents="none" style={styles.guidanceContainer}>
-                  <Text style={styles.guidanceTitle}>{t("scan.barcodeFrameTitle")}</Text>
-                  <Text style={styles.guidanceSubtitle}>{t("scan.barcodeFrameHint")}</Text>
-                </View>
-              </>
-            )}
-
-            {/* Alt Kontroller (Modal İçi). Simgeler yan tutuşta kullanıcıya döner. */}
-            <View style={styles.cameraControls}>
-              {/* Flash Toggle */}
-              <TouchableOpacity
-                style={[styles.controlButton, flashOn && styles.controlButtonActive]}
-                onPress={() => setFlashOn(!flashOn)}
-              >
-                <TurnSpin turn={camTurn}>
-                  <Ionicons
-                    name={flashOn ? "flash" : "flash-off-outline"}
-                    size={24}
-                    color={flashOn ? colors.primary : colors.white}
-                  />
-                </TurnSpin>
-              </TouchableOpacity>
-
-              {/* Ana Çekim Butonu */}
-              {activeTab === "camera" && (
-                <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-                  <Pressable style={styles.captureButtonNew} onPress={captureAndAnalyze}>
-                    {isScanning ? (
-                      <ActivityIndicator size="large" color={colors.primary} />
-                    ) : (
-                      <View style={styles.captureButtonInner}>
-                        <TurnSpin turn={camTurn}>
-                          <Ionicons name="scan" size={28} color={colors.white} />
-                        </TurnSpin>
-                      </View>
-                    )}
-                  </Pressable>
-                </Animated.View>
-              )}
-
-              {/* Barkod Modunda Bilgilendirme Metni */}
-              {activeTab === "barcode" && (
-                <View style={{ alignItems: 'center', justifyContent: 'center', width: 80, height: 80 }}>
-                  <Text style={{ color: 'white', fontSize: 12, textAlign: 'center' }}>
-                    {t("scan.alignBarcode")}
-                  </Text>
-                </View>
-              )}
-
-              {/* Galeri */}
-              <TouchableOpacity
-                style={styles.controlButton}
-                onPress={handleGalleryPick}
-              >
-                <TurnSpin turn={camTurn}>
-                  <Ionicons name="images-outline" size={24} color={colors.white} />
-                </TurnSpin>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
+          mode={activeTab === "camera" ? "photo" : "barcode"}
+          topInset={insets.top}
+          busy={isScanning}
+          onClose={() => setShowCamera(false)}
+          onShot={handleShot}
+          onShotError={shotFailed}
+          onGallery={handleGalleryPick}
+          onBarcodeScanned={handleCameraBarcodeScanned}
+        />
 
         {/*3. Ürün Bulunamadı Modalı */}
         <Modal
@@ -1268,181 +998,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     color: colors.white,
     fontWeight: "600",
     fontSize: 15,
-  },
-  cameraContainer: {
-    flex: 1,
-    backgroundColor: "black",
-  },
-  topOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 150,
-    zIndex: 1,
-  },
-  bottomOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 200,
-    zIndex: 1,
-  },
-  cameraHeaderNew: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    zIndex: 20,
-    elevation: 6,
-  },
-  closeButtonNew: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 21,
-  },
-  headerTitle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  headerTitleText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  scanFrameContainer: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-  },
-  corner: {
-    position: "absolute",
-    width: 40,
-    height: 40,
-    borderColor: colors.primary,
-  },
-  cornerTL: {
-    top: 0,
-    left: 0,
-    borderTopWidth: 4,
-    borderLeftWidth: 4,
-    borderTopLeftRadius: 16,
-  },
-  cornerTR: {
-    top: 0,
-    right: 0,
-    borderTopWidth: 4,
-    borderRightWidth: 4,
-    borderTopRightRadius: 16,
-  },
-  cornerBL: {
-    bottom: 0,
-    left: 0,
-    borderBottomWidth: 4,
-    borderLeftWidth: 4,
-    borderBottomLeftRadius: 16,
-  },
-  cornerBR: {
-    bottom: 0,
-    right: 0,
-    borderBottomWidth: 4,
-    borderRightWidth: 4,
-    borderBottomRightRadius: 16,
-  },
-  scanLine: {
-    position: "absolute",
-    left: 10,
-    right: 10,
-    height: 2,
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 10,
-  },
-  centerIcon: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    marginLeft: -16,
-    marginTop: -16,
-  },
-  guidanceContainer: {
-    position: "absolute",
-    bottom: 180,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    paddingHorizontal: 40,
-  },
-  guidanceTitle: {
-    color: colors.white,
-    fontSize: 18,
-    fontWeight: "700",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  guidanceSubtitle: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  cameraControls: {
-    position: "absolute",
-    bottom: 50,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 40,
-    zIndex: 20,
-    elevation: 6,
-  },
-  controlButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  captureButtonNew: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  captureButtonInner: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: "rgba(255,255,255,0.3)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  controlButtonActive: {
-    backgroundColor: "rgba(255,255,255,0.3)",
   },
   // Input UX Stilleri
   inputWrapper: {

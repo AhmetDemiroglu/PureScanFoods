@@ -67,7 +67,12 @@ type Props = {
   geoRef: React.MutableRefObject<Frame | null>;
   /** Tutuş değişince üst ekran da simgelerini döndürsün diye bildirilir. */
   onTurnChange: (turn: Turn) => void;
+  /** Çerçevenin yazıları. Verilmezse içindekiler listesi için olan varsayılanlar kullanılır. */
+  labels?: CaptureFrameLabels;
 };
+
+/** Çerçevenin yazıları: dik tutuş başlığı ve ipucu, yan tutuş başlığı, "yan çevirin" önerisi. */
+export type CaptureFrameLabels = { title: string; hint: string; titleShort: string; sideways: string };
 
 /**
  * Telefonun fiziksel tutuşunu yerçekiminden okur. Yalnız bu bileşen ekrandayken kayıtlıdır:
@@ -110,7 +115,7 @@ function useDeviceTurn(): Turn {
   return turn;
 }
 
-export default function CaptureFrame({ live, topOffset, bottomOffset, geoRef, onTurnChange }: Props) {
+export default function CaptureFrame({ live, topOffset, bottomOffset, geoRef, onTurnChange, labels }: Props) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const reduce = useReducedMotion();
@@ -350,13 +355,13 @@ export default function CaptureFrame({ live, topOffset, bottomOffset, geoRef, on
             pointerEvents="none"
             onLayout={(e) => setTitleH(Math.round(e.nativeEvent.layout.height))}
           >
-            <Text style={styles.title}>{t("scan.frameTitle")}</Text>
-            <Text style={styles.subtitle}>{t("scan.frameHint")}</Text>
+            <Text style={styles.title}>{labels?.title ?? t("scan.frameTitle")}</Text>
+            <Text style={styles.subtitle}>{labels?.hint ?? t("scan.frameHint")}</Text>
           </Animated.View>
 
           <Animated.View style={[styles.sideTitle, sideTitleStyle]} pointerEvents="none">
             <Text style={styles.title} numberOfLines={1}>
-              {t("scan.frameTitleShort")}
+              {labels?.titleShort ?? t("scan.frameTitleShort")}
             </Text>
           </Animated.View>
 
@@ -365,7 +370,7 @@ export default function CaptureFrame({ live, topOffset, bottomOffset, geoRef, on
               <Animated.View style={phoneStyle}>
                 <Ionicons name="phone-portrait-outline" size={16} color={colors.primary} />
               </Animated.View>
-              <Text style={styles.pillText}>{t("scan.turnSideways")}</Text>
+              <Text style={styles.pillText}>{labels?.sideways ?? t("scan.turnSideways")}</Text>
             </View>
           </Animated.View>
         </>

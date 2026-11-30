@@ -10,6 +10,7 @@ import { getAdditiveInfo } from "../../constants/additives";
 import FullIngredientsSheet from "./FullIngredientsSheet";
 import { getScoreColor, formatScore } from "../../lib/scoreLevel";
 import type { IngredientQualityItem, NsComponent, ProductScore } from "../../lib/engine";
+import { COMPONENT_NUTRIENT, missingNutrientNames } from "../../lib/engine/display";
 
 if (Platform.OS === 'android') {
     if (UIManager.setLayoutAnimationEnabledExperimental) {
@@ -53,9 +54,17 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
 
     // Döküm satırı: bileşenin girdisi ve aldığı puan. Sayılar motordan gelir, burada hesap yapılmaz.
     const round1 = (v: number) => Math.round(v * 10) / 10;
-    // Besin tablosu okunmadıysa değerler tahmindir: başlarına "~" konur, ölçülmüş gibi görünmez.
-    const approx = score?.confidence === "estimated" ? "~" : "";
+    // Tahmini değerin başına "~" konur, ölçülmüş gibi görünmez. Tablo okunduysa yalnız tabloda olmayan değer tahmindir.
+    const table = score?.table;
+    const tilde = (c: NsComponent): string => {
+        if (score?.confidence !== "estimated") return "";
+        if (!table || table.state === "none") return "~";
+        const key = COMPONENT_NUTRIENT[c.key];
+        return key && table.missing.includes(key) ? "~" : "";
+    };
+    const missingNames = missingNutrientNames(table?.missing ?? [], t);
     const componentValue = (c: NsComponent): string => {
+        const approx = tilde(c);
         if (c.key === "sweetener") return c.value ? t("engine.score.present") : "-";
         if (c.key === "energy" || c.key === "satEnergy") return `${approx}${Math.round(c.value / 4.184)} kcal`;
         if (c.key === "fruitVeg" || c.key === "satRatio") return `${approx}%${Math.round(c.value)}`;
@@ -170,11 +179,15 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
                                             <Text style={styles.infoDesc}>{t("engine.score.nutrition_sub", { unit, grade: score.nutriscore.grade })}</Text>
                                         ) : null}
                                         <Text style={styles.infoDesc}>
-                                            {score.confidence === "estimated"
-                                                ? t("engine.score.nutrition_estimated")
-                                                : score.confidence === "unknown"
-                                                    ? t("engine.score.nutrition_none")
-                                                    : t(`engine.score.source_${score.dataSource}`, { unit })}
+                                            {score.confidence === "unknown"
+                                                ? (score.table.fromLabel && score.table.absent.length > 0
+                                                    ? t("engine.score.nutrition_partial_none", { unit, items: missingNutrientNames(score.table.absent, t) })
+                                                    : t("engine.score.nutrition_none"))
+                                                : score.confidence !== "estimated"
+                                                    ? t(`engine.score.source_${score.dataSource}`, { unit })
+                                                    : score.table.state === "none"
+                                                        ? t("engine.score.nutrition_estimated")
+                                                        : t(score.table.fromLabel ? "engine.score.nutrition_partial_label" : "engine.score.nutrition_partial_off", { unit, items: missingNames })}
                                         </Text>
                                         {score.nutriscore && score.nutriscore.group !== "general" && score.nutriscore.group !== "water" && (
                                             <Text style={styles.infoDesc}>{t(`engine.score.group_${score.nutriscore.group}`)}</Text>
@@ -183,9 +196,9 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
                                             <>
                                                 <TouchableOpacity style={styles.fullIngBtn} onPress={onAddTable} disabled={tableBusy} activeOpacity={0.7}>
                                                     <Ionicons name="camera-outline" size={15} color={colors.primary} />
-                                                    <Text style={styles.fullIngBtnText}>{tableBusy ? t("results.hero.reading") : t("engine.score.add_table")}</Text>
+                                                    <Text style={styles.fullIngBtnText}>{tableBusy ? t("results.hero.reading") : t(score.table.fromLabel ? "engine.score.replace_table" : "engine.score.add_table")}</Text>
                                                 </TouchableOpacity>
-                                                <Text style={[styles.infoDesc, { marginTop: 4 }]}>{t("engine.score.add_table_hint")}</Text>
+                                                <Text style={[styles.infoDesc, { marginTop: 4 }]}>{t(score.table.fromLabel ? "engine.score.replace_table_hint" : "engine.score.add_table_hint")}</Text>
                                             </>
                                         )}
                                     </View>

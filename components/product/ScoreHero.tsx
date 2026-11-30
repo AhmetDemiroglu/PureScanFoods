@@ -10,6 +10,7 @@ import ScoreRing from "../ui/ScoreRing";
 import { useTheme } from "../../context/ThemeContext";
 import { getScoreColor, getScoreLevel, formatScore } from "../../lib/scoreLevel";
 import type { ProductScore } from "../../lib/engine";
+import { missingNutrientNames } from "../../lib/engine/display";
 
 interface ScoreHeroProps {
     product: ProductScore;
@@ -73,11 +74,28 @@ export default function ScoreHero({ product, tableBusy = false, tableMessage, on
     const isSupplement = product.kind === "supplement";
     const level = getScoreLevel(product.score);
     const caption = level === "unknown" ? undefined : t(`results.level.${level}`);
-    // Besin tablosu okunmadıysa (tahmin ya da hiç yok) kullanıcı tabloyu ekleyip aynı sonucu kesinleştirebilir.
-    const canAddTable = !isSupplement && !!onAddTable && (product.confidence === "estimated" || product.confidence === "unknown");
+    // Besin tablosunun üç durumu (lib/engine TableState):
+    // 1) Hiç okunmadı: "Besin tablosunu ekle" düğmesi. 2) Hepsi okundu: düğme yok.
+    // 3) Okundu ama zorunlu bir değer tabloda yok: "ekle" denmez; eksik değerin adı yazar, yanında "Değiştir" durur.
+    const open = !isSupplement && (product.confidence === "estimated" || product.confidence === "unknown");
+    const table = product.table;
+    const showNote = open && table.fromLabel;
+    const canAddTable = open && !table.fromLabel && !!onAddTable;
+    // Eksik değerin tahmini de yoksa puan hesaplanamaz: not "tahmin kullanıldı" demez, neyin eksik olduğunu söyler.
+    const blocked = product.confidence === "unknown" && table.absent.length > 0;
+    const lacking = blocked ? table.absent : table.missing;
+    const few = lacking.length <= 2 && (blocked || table.state === "partial");
+    const noteTitle = few
+        ? t(lacking.length === 1 ? "results.hero.table_missing_one" : "results.hero.table_missing_many", { items: missingNutrientNames(lacking, t) })
+        : t("results.hero.table_missing_most");
+    const one = few && lacking.length === 1;
+    const noteSub = blocked
+        ? t(one ? "results.hero.table_blocked_sub_one" : "results.hero.table_blocked_sub_many")
+        : t(one ? "results.hero.table_missing_sub_one" : "results.hero.table_missing_sub_many");
 
+    // "tahmini" yalnız hiçbir değer ölçülmemişken yazar; tablo okunduysa eksik değer notta adıyla durur.
     const nutritionSub = product.nutriscore
-        ? `Nutri-Score ${product.nutriscore.grade}${product.confidence === "estimated" ? ` · ${t("results.hero.estimated")}` : ""}`
+        ? `Nutri-Score ${product.nutriscore.grade}${product.confidence === "estimated" && table.state === "none" ? ` · ${t("results.hero.estimated")}` : ""}`
         : t("results.hero.unknown");
     const ingredientSub = product.nova != null ? `NOVA ${product.nova}` : t("results.hero.unknown");
 
@@ -144,6 +162,42 @@ export default function ScoreHero({ product, tableBusy = false, tableMessage, on
                 </Pressable>
             )}
 
+            {showNote && (
+                <Pressable
+                    onPress={onAddTable}
+                    disabled={!onAddTable || tableBusy}
+                    accessibilityRole={onAddTable ? "button" : undefined}
+                    accessibilityLabel={`${noteTitle}. ${noteSub}${onAddTable ? `. ${t("results.hero.replace_table")}` : ""}`}
+                    style={({ pressed }) => [
+                        styles.cta,
+                        {
+                            backgroundColor: isDark ? "rgba(255,255,255,0.04)" : colors.gray[50],
+                            borderColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(42,31,24,0.05)",
+                        },
+                        pressed && { transform: [{ scale: 0.98 }] },
+                    ]}
+                >
+                    <View style={[styles.ctaIcon, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(42,31,24,0.07)" }]}>
+                        {tableBusy
+                            ? <ActivityIndicator size="small" color={colors.gray[500]} />
+                            : <Ionicons name="information" size={17} color={colors.gray[500]} />}
+                    </View>
+                    <View style={styles.ctaText}>
+                        <Text style={[styles.ctaTitle, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.15}>
+                            {tableBusy ? t("results.hero.reading") : noteTitle}
+                        </Text>
+                        <Text style={[styles.ctaSub, { color: colors.gray[500] }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.15}>
+                            {noteSub}
+                        </Text>
+                    </View>
+                    {!!onAddTable && !tableBusy && (
+                        <Text style={[styles.noteAction, { color: colors.primary }]} maxFontSizeMultiplier={1.15}>
+                            {t("results.hero.replace_table")}
+                        </Text>
+                    )}
+                </Pressable>
+            )}
+
             {!!tableMessage && (
                 <Text style={[styles.message, { color: tableMessage.ok ? colors.success : colors.warning }]} maxFontSizeMultiplier={1.2}>
                     {tableMessage.text}
@@ -168,5 +222,6 @@ const styles = StyleSheet.create({
     ctaText: { flex: 1 },
     ctaTitle: { fontSize: 14, fontWeight: "700" },
     ctaSub: { fontSize: 12, marginTop: 1 },
+    noteAction: { fontSize: 13, fontWeight: "700" },
     message: { fontSize: 12, lineHeight: 17, textAlign: "center", alignSelf: "stretch", paddingHorizontal: 8 },
 });

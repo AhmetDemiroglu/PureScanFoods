@@ -30,7 +30,10 @@ import { buildDecision, factsOf, legacyFields, applyNutritionTable, ENGINE_VERSI
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
-import { readNutritionTable } from "../lib/nutritionTableReader";
+import { readNutritionTable, type TablePhoto } from "../lib/nutritionTableReader";
+import { useCameraPermissions } from "expo-camera";
+import ScanCamera, { type CameraShot } from "../components/scan/ScanCamera";
+import { cropShot, type Shot } from "../components/scan/cropShot";
 import { registerScanUpdate } from "../lib/scanHistory";
 import { createShareLink } from "../lib/share";
 import { uploadImage } from "../lib/storageHelper";
@@ -114,6 +117,8 @@ export default function ProductResultScreen() {
     const [tableBusy, setTableBusy] = useState(false);
     const [tableMessage, setTableMessage] = useState<{ text: string; ok: boolean } | null>(null);
     const [tableRev, setTableRev] = useState(0);
+    const [showTableCam, setShowTableCam] = useState(false);
+    const [cameraPermission, requestCameraPermission] = useCameraPermissions();
     const tableAttemptsRef = useRef(0);
     const pendingTableSaveRef = useRef<Parameters<typeof updateScanAnalysis>[2] | null>(null);
     const [focusSection, setFocusSection] = useState<{ key: string; n: number } | undefined>(undefined);
@@ -383,31 +388,27 @@ export default function ProductResultScreen() {
     }, [savedScanId, tableRev, user]);
 
     const MAX_TABLE_ATTEMPTS = 5;
-    const readTableFrom = async (from: "camera" | "gallery") => {
+    // Tablo fotoğrafını okur ve AYNI sonuca işler. `fullFrame`: çerçeve tabloyu kesmişse denenecek tam kare.
+    const readTable = async (photo: TablePhoto, fullFrame?: () => Promise<TablePhoto | null>) => {
         if (!data || tableBusy) return;
+        setTableBusy(true);
+        setTableMessage(null);
         try {
-            let picked: ImagePicker.ImagePickerResult;
-            if (from === "camera") {
-                const perm = await ImagePicker.requestCameraPermissionsAsync();
-                if (!perm.granted) {
-                    setTableMessage({ text: t("results.hero.camera_denied"), ok: false });
-                    return;
-                }
-                picked = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
-            } else {
-                picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-            }
-            const asset = picked.canceled ? null : picked.assets?.[0];
-            if (!asset?.uri) return;
-
-            setTableBusy(true);
-            setTableMessage(null);
+            // Tablo daha önce okunduysa yeni fotoğraf onun yerine geçer (lib/engine applyNutritionTable).
+            const replacing = Object.values(factsOf(data).nutrition.per100).some((x) => x?.source === "label");
             tableAttemptsRef.current += 1;
-            const nf = await readNutritionTable({ uri: asset.uri, width: asset.width, height: asset.height });
-            const applied = applyNutritionTable(factsOf(data), nf);
+            let applied = applyNutritionTable(factsOf(data), await readNutritionTable(photo));
+            if (!applied.ok && applied.reason === "unreadable" && fullFrame && tableAttemptsRef.current < MAX_TABLE_ATTEMPTS) {
+                const full = await fullFrame();
+                if (full) {
+                    tableAttemptsRef.current += 1;
+                    applied = applyNutritionTable(factsOf(data), await readNutritionTable(full));
+                }
+            }
             if (!applied.ok) {
                 haptics.warning();
-                setTableMessage({ text: t(`results.hero.table_${applied.reason}`), ok: false });
+                // Okunamayan fotoğraf sonucu değiştirmez: önceki tablo varsa yerinde kalır.
+                setTableMessage({ text: t(`results.hero.table_${applied.reason}`) + (replacing ? " " + t("results.hero.table_kept") : ""), ok: false });
                 return;
             }
             const nextDecision = buildDecision(applied.facts, memberRefs(familyMembers, profilesData), t);
@@ -428,10 +429,12 @@ export default function ProductResultScreen() {
                     engineVersion: ENGINE_VERSION,
                 }),
             };
-            const measured = nextDecision.product.confidence === "measured";
             haptics.success();
             shareUrlRef.current = null; // sonuç değişti, eski bağlantı eski puanı gösterir
-            setTableMessage({ text: t(measured ? "results.hero.table_added" : "results.hero.table_partial"), ok: measured });
+            // Tabloda olmayan değer varsa adı kadranın altındaki notta yazar; bu mesaj yalnız işlemin sonucunu söyler.
+            // Zorunlu bir değerin tahmini de yoksa puan çıkmaz: "puan güncellendi" denmez.
+            if (nextDecision.product.score == null) setTableMessage({ text: t("results.hero.table_no_score"), ok: false });
+            else setTableMessage({ text: t(replacing ? "results.hero.table_replaced" : "results.hero.table_added"), ok: true });
             setTableRev((r) => r + 1);
         } catch (e) {
             console.error("Nutrition table read failed:", e);
@@ -440,14 +443,51 @@ export default function ProductResultScreen() {
             setTableBusy(false);
         }
     };
-    const handleAddTable = () => {
+    // Kamera penceresi tabloyu çekti: kare çerçeveye kırpılır, pencere kapanır, okuma sonuç ekranında sürer.
+    const handleTableShot = async ({ photo, frame, turn }: CameraShot) => {
+        setShowTableCam(false);
+        let framed: Shot | null = null;
+        try {
+            framed = await cropShot(photo, frame, turn);
+        } catch (err) {
+            console.warn("Çerçeveye kırpma başarısız, tam kare kullanılıyor:", err);
+        }
+        if (!framed) framed = await cropShot(photo, null, turn);
+        if (!framed) throw new Error("Fotoğraf hazırlanamadı");
+        await readTable(framed, frame ? () => cropShot(photo, null, turn) : undefined);
+    };
+    const tableShotFailed = (e: unknown) => {
+        console.error("Table shot failed:", e);
+        setShowTableCam(false);
+        setTableMessage({ text: t("results.hero.table_error"), ok: false });
+    };
+    // Galeri: kamera penceresindeki galeri düğmesi ve kamera izni yokken doğrudan açılan yol.
+    const pickTableFromGallery = async () => {
+        if (tableBusy) return;
+        try {
+            const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+            const asset = picked.canceled ? null : picked.assets?.[0];
+            if (!asset?.uri) return;
+            setShowTableCam(false);
+            await readTable({ uri: asset.uri, width: asset.width, height: asset.height });
+        } catch (e) {
+            console.error("Table gallery pick failed:", e);
+            setTableMessage({ text: t("results.hero.table_error"), ok: false });
+        }
+    };
+    // "Besin tablosunu ekle / değiştir": ana ekranın kamerası açılır (çerçeve, flaş, galeri aynı pencerede).
+    const handleAddTable = async () => {
         if (tableBusy) return;
         haptics.selection();
-        Alert.alert(t("results.hero.pick_title"), t("results.hero.pick_message"), [
-            { text: t("results.hero.pick_camera"), onPress: () => readTableFrom("camera") },
-            { text: t("results.hero.pick_gallery"), onPress: () => readTableFrom("gallery") },
-            { text: t("common.cancel"), style: "cancel" },
-        ]);
+        const perm = cameraPermission?.granted ? cameraPermission : await requestCameraPermission();
+        if (perm.granted) {
+            setTableMessage(null);
+            setShowTableCam(true);
+            return;
+        }
+        // Kamera izni yok: kullanıcı yolda kalmasın diye galeri açılır.
+        setTableMessage({ text: t("results.hero.camera_denied"), ok: false });
+        pickTableFromGallery();
     };
     // Kadranın altındaki bölüm çubukları "Puan nasıl hesaplandı" kartını açar ve oraya kaydırır.
     const openBreakdown = () => {
@@ -1188,6 +1228,24 @@ export default function ProductResultScreen() {
                 onFeedback={handleReviewFeedback}
                 onSnooze={handleReviewSnooze}
                 onNever={handleReviewNever}
+            />
+
+            {/* Besin tablosu çekimi: ana ekranın kamera penceresi, barkod okuması kapalı. */}
+            <ScanCamera
+                visible={showTableCam}
+                mode="photo"
+                topInset={insets.top}
+                busy={tableBusy}
+                onClose={() => setShowTableCam(false)}
+                onShot={handleTableShot}
+                onShotError={tableShotFailed}
+                onGallery={pickTableFromGallery}
+                frameLabels={{
+                    title: t("scan.tableFrameTitle"),
+                    hint: t("scan.tableFrameHint"),
+                    titleShort: t("scan.tableFrameTitleShort"),
+                    sideways: t("scan.tableTurnSideways"),
+                }}
             />
 
             <PaywallModal

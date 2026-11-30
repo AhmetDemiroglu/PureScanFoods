@@ -4,9 +4,12 @@ import { computeNutriScore } from "./nutriscore";
 import { upfMarkers } from "./facts";
 import { computeIngredientQuality } from "./ingredientQuality";
 import { CLASS_BANDS, KJ_PER_KCAL, SCORE_FLOOR, SCORE_MAX, SCORE_WEIGHTS } from "./thresholds";
-import type { Confidence, NutrientKey, NutriScoreResult, ProductFacts, ProductScore } from "./types";
+import type { Confidence, NutrientKey, NutriScoreResult, ProductFacts, ProductScore, TableState } from "./types";
 
 const CORE: NutrientKey[] = ["energyKcal", "sugar", "satFat", "salt", "protein"];
+/** Bu üçü ölçülmüşse beslenme puanı sınıfın orta değerine sabitlenmez. */
+const PIN_FREE: NutrientKey[] = ["energyKcal", "sugar", "satFat"];
+const NO_TABLE: TableState = { state: "none", missing: [], absent: [], fromLabel: false };
 
 /** Nutri-Score puanını sınıf bandı içinde 0-100'e çevirir. */
 export function nutriScoreTo100(ns: NutriScoreResult): number {
@@ -35,6 +38,16 @@ export function computeProductScore(f: ProductFacts): ProductScore {
     const coreMeasured = coreKnown && CORE.every((k) => v[k]!.source !== "estimate");
     let confidence: Confidence = coreKnown ? (coreMeasured ? "measured" : "estimated") : "unknown";
     if (f.nsGroup === "water") confidence = f.method === "legacy" ? "estimated" : "measured";
+    const isMeasured = (k: NutrientKey) => v[k] != null && v[k]!.source !== "estimate";
+    const missing = CORE.filter((k) => !isMeasured(k));
+    const table: TableState = {
+        state: missing.length === 0 ? "complete" : missing.length === CORE.length ? "none" : "partial",
+        missing,
+        absent: CORE.filter((k) => v[k] == null),
+        fromLabel: Object.values(v).some((x) => x?.source === "label"),
+    };
+    // Puanı aşağı çeken üç ana değer ölçülmüşse sınıf içindeki konum güvenilirdir (eksik kalan tuz ya da protein tahminle girer).
+    const mainMeasured = PIN_FREE.every(isMeasured);
 
     let nutriscore: NutriScoreResult | null = null;
     let nutrition: number | null = null;
@@ -57,7 +70,7 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         });
         // Tahmini değerlerle bant içi konum güvenilir değil (aynı ürün taramadan taramaya 31 / 34 çıkıyordu):
         // tahminde puan sınıfın orta değerine sabitlenir. Ölçülmüş veride bant içi konum korunur.
-        nutrition = confidence === "estimated" && nutriscore.group !== "water"
+        nutrition = confidence === "estimated" && !mainMeasured && nutriscore.group !== "water"
             ? Math.round((CLASS_BANDS[nutriscore.grade][0] + CLASS_BANDS[nutriscore.grade][1]) / 2)
             : nutriScoreTo100(nutriscore);
     }
@@ -85,6 +98,7 @@ export function computeProductScore(f: ProductFacts): ProductScore {
             caution,
             breakdown: `takviye: puanlanmaz (${f.supplement.source}: ${f.supplement.evidence.join(" + ")})`,
             dataSource: "none",
+            table: NO_TABLE,
         };
     }
 
@@ -119,5 +133,6 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         dataSource: confidence === "unknown" || confidence === "legacy"
             ? "none"
             : confidence === "estimated" ? "estimate" : (CORE.some((k) => v[k]?.source === "off") ? "off" : "label"),
+        table: confidence === "legacy" || f.nsGroup === "water" ? NO_TABLE : table,
     };
 }

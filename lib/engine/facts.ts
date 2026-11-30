@@ -235,15 +235,16 @@ export function applyNutritionTable(f: ProductFacts, nf: any): TableApplyResult 
     else return { ok: false, reason: "serving_unknown" };
     if (!nutritionConsistent(measured)) return { ok: false, reason: "inconsistent" };
 
-    // Tabloda olmayan değerler için eldeki tahmin kalır, tablodaki değerler ölçülmüş olarak üstüne yazılır.
-    const per100: Per100 = {};
-    for (const [k, v] of Object.entries(f.nutrition.per100) as [NutrientKey, NutrientValue | undefined][]) {
-        if (v) per100[k] = v;
+    // Tabloda olmayan değerler için tablodan ÖNCEKİ değer (çoğunlukla tahmin) kalır, tablodaki değerler ölçülmüş olarak
+    // üstüne yazılır. İkinci bir tablo fotoğrafı ilkinin üstüne eklenmez, onun yerine geçer: taban hep `before`dur.
+    const before: Per100 = {};
+    for (const [k, v] of Object.entries(f.nutrition.before ?? f.nutrition.per100) as [NutrientKey, NutrientValue | undefined][]) {
+        if (v) before[k] = v;
     }
-    Object.assign(per100, toPer100(measured, "label"));
+    const per100: Per100 = { ...before, ...toPer100(measured, "label") };
     const nutrition: NutritionFacts = {
         basis: f.nutrition.basis, per100, servingGrams: servingGrams ?? null, servingLabel: servingLabel || null,
-        servingUnresolved: false, inconsistent: false,
+        servingUnresolved: false, inconsistent: false, before,
     };
     return { ok: true, facts: { ...f, nutrition, quality: f.quality.filter((q) => !NUTRITION_NOTES.includes(q)) } };
 }
@@ -345,16 +346,63 @@ const hasUpfMarker = (ingredients: IngredientFact[], additives: string[], fullTe
     upfMarkers(ingredients, additives, fullText).length > 0;
 
 /**
+ * NOVA 3 kanıtı: işlenmiş gıdayı az işlenmişten ayıran içerikler. NOVA'da 3. grup, 1. grup gıdalara 2. grup
+ * maddelerin (tuz, şeker, yağ, nişasta) eklenmesiyle ya da konserve, tütsü, mayalama gibi işlemlerle oluşur.
+ * Yalnız 1. grup gıdaların karışımı (kuru meyve ve kuruyemiş, şekersiz ve yağsız granola) 1. grupta kalır.
+ * Buradaki liste o eklenen maddeleri ve işlem izlerini arar. Sözlük ve yapay zeka etiketinden biri yeter:
+ * kanıt bulunursa karar zaten yapay zekanın 3'üyle aynıdır, bulunmazsa 3 dayanaksız kalır.
+ */
+const PROCESSED_TAGS: IngredientTag[] = [
+    "added_sugar", "honey", "salt", "vegetable_oil", "palm_oil", "animal_fat", "hydrogenated_partial", "hydrogenated_full",
+    "starch", "alcohol", "processed_meat", "flavoring", "thickener", "preservative", "msg", "gelatin", "rennet", "soft_cheese",
+];
+const PROCESSED_TERMS = [
+    // ayrıştırılmış yağlar (etiketi olmayanlar)
+    "cocoa butter", "kakao yağı", "manteca de cacao", "shea butter", "shea yağı", "manteca de karité", "coconut oil",
+    "hindistan cevizi yağı", "aceite de coco", "olive oil", "zeytinyağı", "zeytin yağı", "aceite de oliva", "butter", "tereyağı", "mantequilla",
+    // ayrıştırılmış lif ve şurup
+    "inulin", "inülin", "inulina", "chicory root fiber", "chicory root fibre", "hindiba kökü lifi", "hindiba lifi", "oligofructose", "oligofruktoz",
+    // işlem izleri
+    "yeast", "maya", "levadura", "smoked", "tütsülenmiş", "füme", "ahumado", "vinegar", "sirke", "vinagre", "brine", "salamura", "salmuera",
+];
+/** Yağ adı geçen ama kendisi 1. grup olan içerikler ("peanut butter" bir ezmedir, yağ değildir). */
+const PROCESSED_TERM_EXCEPTIONS = ["peanut butter", "nut butter", "almond butter", "hazelnut butter", "fıstık ezmesi", "mantequilla de cacahuete"];
+
+/** NOVA 3 kanıtı olan içerik adları ve katkı kodları (en çok 4). Boşsa kanıt yok. */
+export function processedEvidence(ingredients: IngredientFact[], additives: string[]): string[] {
+    const out: string[] = [];
+    for (const i of ingredients) {
+        let text = fold(`${i.tech} ${i.name}`);
+        for (const ex of PROCESSED_TERM_EXCEPTIONS) text = text.split(fold(ex)).join(" ");
+        const tags = new Set<IngredientTag>([...i.tags, ...tagsFromText(i.tech, i.name)]);
+        if (PROCESSED_TAGS.some((t) => tags.has(t)) || PROCESSED_TERMS.some((term) => hasTerm(text, term))) out.push(i.name);
+    }
+    out.push(...additives);
+    return Array.from(new Set(out)).slice(0, 4);
+}
+
+/** Yapay zekanın NOVA 3'ü: kanıt varsa ya da liste eksikse durur; liste tam ve kanıt yoksa grup 1 olur. */
+function novaFromAi(aiGroup: 1 | 2 | 3, ingredients: IngredientFact[], additives: string[], category: ProductCategory, complete: boolean): ProductFacts["nova"] {
+    // Peynir ve et ürünü, içindekilerde iz bırakmayan işlemle (mayalama, kürleme) de 3. gruptur.
+    const byProcess = category === "cheese" || category === "red_meat_product";
+    if (aiGroup === 3 && complete && !byProcess && ingredients.length > 0 && processedEvidence(ingredients, additives).length === 0) {
+        return { group: 1, source: "ingredients" };
+    }
+    return { group: aiGroup, source: "ai" };
+}
+
+/**
  * NOVA: işaret varsa 4 (yalnız YÜKSELTİR: OpenFoodFacts kaydı 3 dese de lesitin ya da vanilin varsa 4).
  * İşaret yoksa OFF değeri; o da yoksa yapay zekanın değeri, en çok 3 (NOVA 4 kanıtlanabilir işaret ister).
+ * Yapay zekanın 3'ü de kanıt ister (2026-11-30: gerekçesiz "NOVA 3" kullanıcıya açıklanamıyordu).
  */
-function computeNova(ai: any, off: any, ingredients: IngredientFact[], additives: string[], fullText: string): ProductFacts["nova"] {
+function computeNova(ai: any, off: any, ingredients: IngredientFact[], additives: string[], fullText: string, category: ProductCategory, complete: boolean): ProductFacts["nova"] {
     if (hasUpfMarker(ingredients, additives, fullText)) return { group: 4, source: "markers" };
     const offNova = num(off?.nova_group);
     if (offNova != null && offNova >= 1 && offNova <= 4) return { group: Math.round(offNova) as 1 | 2 | 3 | 4, source: "off" };
     const aiNova = num(ai?.details?.processing?.nova_group);
     const aiGroup = aiNova != null && aiNova >= 1 && aiNova <= 4 ? (Math.round(aiNova) as 1 | 2 | 3 | 4) : null;
-    return aiGroup ? { group: Math.min(aiGroup, 3) as 1 | 2 | 3, source: "ai" } : { group: null, source: null };
+    return aiGroup ? novaFromAi(Math.min(aiGroup, 3) as 1 | 2 | 3, ingredients, additives, category, complete) : { group: null, source: null };
 }
 
 /** Kuruyemiş ağırlıklı ürün mü (ilk içerik kuruyemiş ya da tohum; oran yazıyorsa en az NUT_BASED_MIN_PERCENT). */
@@ -450,7 +498,7 @@ export function buildFacts({ ai, off, method, region, now, extraStatements, labe
     };
 
     const additives = collectAdditives(ai?.details?.additives, off?.additives_tags, fullText);
-    const nova = computeNova(ai, off, ingredients, additives, fullText);
+    const nova = computeNova(ai, off, ingredients, additives, fullText, category, ingredientsComplete);
 
     const offFv = nonNeg(off?.nutriments?.["fruits-vegetables-legumes-estimate-from-ingredients_100g"])
         ?? nonNeg(off?.nutriments?.["fruits-vegetables-nuts-estimate-from-ingredients_100g"]);
@@ -588,9 +636,12 @@ export function factsOf(data: any): ProductFacts {
     if (f && typeof f === "object" && typeof f.v === "number" && f.v >= 4 && Array.isArray(f.ingredients)) {
         // Kayıtlı facts'in türetilmiş alanları güncel kuralla yeniden hesaplanır: motor düzeltmeleri eski taramalara da yansır.
         const stored = f as ProductFacts;
+        // Yapay zekadan gelen (ya da ondan türetilen) grup güncel kanıt kuralından yeniden geçer.
+        const aiBased = stored.nova?.source === "markers" || stored.nova?.source === "ingredients"
+            || (stored.nova?.source === "ai" && stored.nova.group === 3);
         const nova: ProductFacts["nova"] = hasUpfMarker(stored.ingredients, stored.additives || [], stored.fullText || "")
             ? { group: 4, source: "markers" }
-            : stored.nova?.source === "markers" ? { group: 3, source: "ai" } : stored.nova;
+            : aiBased ? novaFromAi(3, stored.ingredients, stored.additives || [], stored.category, !!stored.ingredientsComplete) : stored.nova;
         const nsGroup = stored.category === "general" ? (isNutBased(stored.ingredients) ? "fat_nut" : "general") : stored.nsGroup;
         // Takviye kararı da güncel kuralla yeniden verilir. Firebase'deki tarama belgesinin override alanı kuralın yerine geçer.
         const supplement = detectSupplement({ ...stored, statements: stored.statements || { contains: [], mayContain: [], raw: [] } }, overrideOf(data));

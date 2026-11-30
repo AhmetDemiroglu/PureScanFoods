@@ -3,7 +3,7 @@
 // şeker, katkı riski, trans yağ kaynağı. Her bulgu yalnız bir kez sayılır.
 import { getAdditiveInfo } from "../../constants/additives";
 import { scoringRisk } from "./additiveEvidence";
-import { upfMarkerClasses, type MarkerClass } from "./facts";
+import { processedEvidence, upfMarkerClasses, type MarkerClass } from "./facts";
 import { tagsFromText } from "./lexicon";
 import { fold } from "./text";
 import {
@@ -33,7 +33,10 @@ export function computeIngredientQuality(f: ProductFacts): IngredientQuality {
         items.push({
             key: "processing", points: -processing, nova,
             markerClasses: classes.map((c) => c.cls) as MarkerClass[],
-            evidence: Array.from(new Set(classes.flatMap((c) => c.evidence))).slice(0, 5),
+            // NOVA 4'te işaret sınıflarının, NOVA 3'te eklenen maddelerin (tuz, şeker, yağ) adları: kullanıcı gerekçeyi görür.
+            evidence: nova === 3
+                ? processedEvidence(f.ingredients, f.additives)
+                : Array.from(new Set(classes.flatMap((c) => c.evidence))).slice(0, 5),
         });
     }
 

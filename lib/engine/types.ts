@@ -59,6 +59,11 @@ export interface NutritionFacts {
     servingUnresolved: boolean;
     /** Tutarlılık denetimini geçemedi: değerler tahmine indirildi. */
     inconsistent: boolean;
+    /**
+     * Sonradan besin tablosu eklendiyse tablodan ÖNCEKİ değerler. Yeni bir tablo fotoğrafı öncekinin üstüne
+     * eklenmez, onun yerine geçer: yeni tablo bu değerlerin üstüne yazılır.
+     */
+    before?: Per100;
 }
 
 export type QualityNote =
@@ -78,7 +83,8 @@ export interface ProductFacts {
     statements: { contains: AllergenType[]; mayContain: AllergenType[]; raw: string[] };
     nutrition: NutritionFacts;
     additives: string[];                  // DB'de karşılığı olan katkı kodları
-    nova: { group: 1 | 2 | 3 | 4 | null; source: "off" | "ai" | "markers" | null };
+    /** source "ingredients": içindekiler tam ve hiçbirinde işlenme kanıtı yok, grup kodla 1 verildi. */
+    nova: { group: 1 | 2 | 3 | 4 | null; source: "off" | "ai" | "markers" | "ingredients" | null };
     fruitVegPercent: { value: number; source: NutrientSource } | null;
     offNutriscore: string | null;
     claims: { lactoseFree: boolean; glutenFree: boolean; organic: boolean };
@@ -202,6 +208,22 @@ export interface ProductScore {
     breakdown: string;
     /** Besin değerlerinin kaynağı: ekrandaki "veri kaynağı" satırı için. */
     dataSource: "off" | "label" | "estimate" | "none";
+    /** Besin tablosunun durumu: ekrandaki "ekle / değiştir" düğmesi ve eksik değer notu buradan gelir. */
+    table: TableState;
+}
+
+/**
+ * Beş zorunlu değerin (enerji, şeker, doymuş yağ, tuz, protein) ne kadarı ölçülmüş.
+ * none: hiçbiri; partial: bir kısmı, `missing` tahminle dolduruldu; complete: hepsi.
+ */
+export interface TableState {
+    state: "none" | "partial" | "complete";
+    /** Ölçülmüş değeri olmayan zorunlu değerler (tahmin kullanıldı ya da hiç yok). */
+    missing: NutrientKey[];
+    /** `missing` içinde tahmini de olmayanlar. Doluysa beslenme puanı hesaplanamaz (bilinmeyen değer 0 sayılmaz). */
+    absent: NutrientKey[];
+    /** En az bir değer paketteki tablodan okundu (taramada ya da sonradan eklenen fotoğrafta). */
+    fromLabel: boolean;
 }
 
 export interface Decision {

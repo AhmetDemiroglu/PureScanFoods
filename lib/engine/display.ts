@@ -2,7 +2,7 @@
 // NOVA metnini motorun NOVA grubuyla uyumlu kılar. Saf fonksiyon.
 import { getAdditiveInfo, getNovaInfo } from "../../constants/additives";
 import { resolveAdditiveCode } from "./facts";
-import type { ProductFacts } from "./types";
+import type { NsComponentKey, NutrientKey, ProductFacts } from "./types";
 
 export type Lang = "tr" | "en" | "es";
 
@@ -54,4 +54,15 @@ export function prepareDetails(details: any, f: ProductFacts, lang: Lang): any {
         };
     }
     return d;
+}
+
+/** Nutri-Score bileşeninin dayandığı besin değeri: tabloda olmayan değerin bileşeni ekranda "~" ile gösterilir. */
+export const COMPONENT_NUTRIENT: Partial<Record<NsComponentKey, NutrientKey>> = {
+    energy: "energyKcal", satEnergy: "satFat", sugar: "sugar", satFat: "satFat", satRatio: "satFat", salt: "salt", protein: "protein",
+};
+const NUTRIENT_LABEL: Partial<Record<NutrientKey, string>> = { energyKcal: "energy", sugar: "sugar", satFat: "satFat", salt: "salt", protein: "protein" };
+
+/** Tabloda olmayan değerlerin cümle içinde yazılacak adları: "tuz" ya da "tuz, protein" (engine.score.* çevirilerinden). */
+export function missingNutrientNames(missing: NutrientKey[], t: (key: string) => string): string {
+    return missing.map((k) => t(`engine.score.${NUTRIENT_LABEL[k] ?? k}`).toLowerCase()).join(", ");
 }

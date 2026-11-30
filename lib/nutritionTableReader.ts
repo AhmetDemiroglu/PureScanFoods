@@ -29,9 +29,12 @@ async function toBase64(uri: string, width?: number, height?: number): Promise<s
     return out.base64 ?? null;
 }
 
+/** Okunacak tablo fotoğrafı: galeriden seçilen dosya ya da kameranın çerçeveye kırpıp hazırladığı kare. */
+export type TablePhoto = { uri: string; width?: number; height?: number } | { base64: string };
+
 /** Tablo fotoğrafını okur. Dönüş: `nutrition_facts` biçiminde nesne; okunamazsa null. Ağ hatasında fırlatır. */
-export async function readNutritionTable(photo: { uri: string; width?: number; height?: number }): Promise<any | null> {
-    const base64 = await toBase64(photo.uri, photo.width, photo.height);
+export async function readNutritionTable(photo: TablePhoto): Promise<any | null> {
+    const base64 = "base64" in photo ? photo.base64 : await toBase64(photo.uri, photo.width, photo.height);
     if (!base64) return null;
     const apiResult: any = await callGemini(endpointFor("labelReader"), {
         contents: [{
