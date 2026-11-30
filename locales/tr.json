@@ -550,6 +550,26 @@
             "table_inconsistent": "Okunan değerler birbiriyle tutmuyor. Tabloyu daha yakından ve net çek.",
             "table_error": "Tablo işlenemedi. Bağlantını kontrol edip yeniden dene.",
             "camera_denied": "Kamera izni verilmedi. Ayarlardan izin verebilir ya da galeriden seçebilirsin."
+        },
+        "share": {
+            "button": "Sonucu paylaş",
+            "message": "{{name}}: ürün puanı {{score}}/100. PureScan Foods ile incele:",
+            "message_plain": "{{name}}: içindekiler ve ürün analizi. PureScan Foods ile incele:",
+            "error_title": "Paylaşılamadı",
+            "error": "Paylaşım bağlantısı oluşturulamadı. Bağlantını kontrol edip yeniden dene.",
+            "limit": "Bugünkü paylaşım sınırına ulaştın. Yarın yeniden deneyebilirsin."
+        },
+        "shared": {
+            "title": "Paylaşılan sonuç",
+            "body": "Bu sonuç seninle paylaşıldı. Kendi ailene göre uyumu görmek için ürünü kendin tara.",
+            "scan_own": "Kendi ürününü tara",
+            "loading": "Paylaşılan sonuç açılıyor",
+            "not_found_title": "Bu paylaşım bulunamadı",
+            "not_found_body": "Bağlantı hatalı ya da kaldırılmış olabilir.",
+            "error_title": "Sonuç açılamadı",
+            "error_body": "Bağlantını kontrol edip yeniden dene.",
+            "invalid_body": "Bu sonuç uygulamanın daha yeni bir sürümüyle paylaşılmış. Uygulamayı güncelleyip yeniden dene.",
+            "home": "Ana sayfaya dön"
         }
     },
     "common": {

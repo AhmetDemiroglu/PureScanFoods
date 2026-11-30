@@ -550,6 +550,26 @@
             "table_inconsistent": "Los valores leídos no cuadran. Haz una foto más cercana y nítida de la tabla.",
             "table_error": "No se pudo procesar la tabla. Revisa tu conexión e inténtalo de nuevo.",
             "camera_denied": "No se concedió el permiso de cámara. Puedes permitirlo en Ajustes o elegir de la galería."
+        },
+        "share": {
+            "button": "Compartir resultado",
+            "message": "{{name}}: puntuación del producto {{score}}/100. Míralo en PureScan Foods:",
+            "message_plain": "{{name}}: ingredientes y análisis del producto. Míralo en PureScan Foods:",
+            "error_title": "No se pudo compartir",
+            "error": "No se pudo crear el enlace. Revisa tu conexión e inténtalo de nuevo.",
+            "limit": "Has alcanzado el límite de hoy. Puedes intentarlo mañana."
+        },
+        "shared": {
+            "title": "Resultado compartido",
+            "body": "Este resultado se compartió contigo. Escanea el producto para ver la compatibilidad con tu familia.",
+            "scan_own": "Escanea tu producto",
+            "loading": "Abriendo el resultado compartido",
+            "not_found_title": "No se encontró este contenido",
+            "not_found_body": "El enlace puede ser incorrecto o haberse eliminado.",
+            "error_title": "No se pudo abrir el resultado",
+            "error_body": "Revisa tu conexión e inténtalo de nuevo.",
+            "invalid_body": "Este resultado se compartió desde una versión más reciente de la app. Actualiza la app e inténtalo de nuevo.",
+            "home": "Volver al inicio"
         }
     },
     "common": {

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PureScan Foods</title>
+<meta name="description" content="Scan a food label, see the ingredients and the product score.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PureScan Foods">
+<meta property="og:title" content="PureScan Foods">
+<meta property="og:description" content="Scan a food label, see the ingredients and the product score.">
+<meta property="og:image" content="https://purescan-foods.web.app/og.png">
+<meta name="apple-itunes-app" content="app-id=6778348937">
+<meta name="theme-color" content="#FFFAF5">
+<link rel="icon" href="/icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFFAF5;color:#2A1F18;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.45}
+main{width:100%;max-width:440px;padding:32px 22px;text-align:center}
+img{width:96px;height:96px;border-radius:22px;box-shadow:0 10px 30px rgba(232,88,11,.22)}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:32px;margin:18px 0 6px}
+p{font-size:16px;color:#4A3F37;margin:0 0 26px}
+a.btn{display:block;text-decoration:none;font-weight:700;font-size:15px;border-radius:16px;padding:14px 16px;margin-top:10px}
+.primary{background:#E8580B;color:#fff}
+.ghost{background:#fff;color:#2A1F18;border:1px solid rgba(42,31,24,.14)}
+.fine{font-size:13px;margin-top:26px}
+.fine a{color:#8A8178}
+</style>
+</head>
+<body>
+<main>
+<img src="/icon.png" alt="PureScan Foods" width="96" height="96">
+<h1>PureScan Foods</h1>
+<p id="tagline">Scan a food label, see the ingredients and the product score.</p>
+<a class="btn primary" id="ios" href="https://apps.apple.com/app/id6778348937">Download on the App Store</a>
+<a class="btn ghost" id="android" href="https://play.google.com/store/apps/details?id=com.purescan.foods">Get it on Google Play</a>
+<p class="fine"><a id="privacy" href="https://purescan-foods.septimuslab.com/privacy-policy/">Privacy policy</a></p>
+</main>
+<script>
+(function () {
+  var l = (navigator.language || "en").toLowerCase();
+  var t = l.indexOf("tr") === 0
+    ? { lang: "tr", tagline: "Gıda etiketini tara, içindekileri ve ürün puanını gör.", ios: "App Store'dan indir", android: "Google Play'den indir", privacy: "Gizlilik politikası" }
+    : l.indexOf("es") === 0
+      ? { lang: "es", tagline: "Escanea la etiqueta, mira los ingredientes y la puntuación del producto.", ios: "Descargar en App Store", android: "Descargar en Google Play", privacy: "Política de privacidad" }
+      : null;
+  if (!t) return;
+  document.documentElement.lang = t.lang;
+  ["tagline", "ios", "android", "privacy"].forEach(function (id) { document.getElementById(id).textContent = t[id]; });
+})();
+</script>
+</body>
+</html>

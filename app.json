@@ -16,7 +16,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.purescan.foods",
-      "appStoreUrl": "https://apps.apple.com/app/id6778348937"
+      "appStoreUrl": "https://apps.apple.com/app/id6778348937",
+      "associatedDomains": [
+        "applinks:purescan-foods.web.app"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -25,7 +28,24 @@
       },
       "package": "com.purescan.foods",
       "googleServicesFile": "./google-services.json",
-      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.purescan.foods"
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.purescan.foods",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "purescan-foods.web.app",
+              "pathPrefix": "/s/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-font",

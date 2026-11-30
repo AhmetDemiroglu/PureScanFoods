@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.purescan.foods",
+      "sha256_cert_fingerprints": [
+        "86:73:C1:CD:BF:7E:B0:F6:BA:BF:5E:4A:61:05:8E:5A:CF:3C:CA:87:35:C9:61:74:E4:62:42:5F:2F:E2:8B:BF",
+        "0B:1D:C1:10:AB:C4:64:75:B4:F7:89:F9:13:68:51:75:D0:ED:0D:18:0D:8D:A6:03:2A:B4:FF:B1:7F:81:7F:8E"
+      ]
+    }
+  }
+]

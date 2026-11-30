@@ -550,6 +550,26 @@
             "table_inconsistent": "The values read do not add up. Take a closer, sharper photo of the table.",
             "table_error": "The table could not be processed. Check your connection and try again.",
             "camera_denied": "Camera permission was not granted. You can allow it in Settings or choose from the gallery."
+        },
+        "share": {
+            "button": "Share result",
+            "message": "{{name}}: product score {{score}}/100. See it on PureScan Foods:",
+            "message_plain": "{{name}}: ingredients and product analysis. See it on PureScan Foods:",
+            "error_title": "Could not share",
+            "error": "The share link could not be created. Check your connection and try again.",
+            "limit": "You reached today's share limit. You can try again tomorrow."
+        },
+        "shared": {
+            "title": "Shared result",
+            "body": "This result was shared with you. Scan the product yourself to see compatibility for your own family.",
+            "scan_own": "Scan your own product",
+            "loading": "Opening the shared result",
+            "not_found_title": "This share was not found",
+            "not_found_body": "The link may be wrong or may have been removed.",
+            "error_title": "Could not open the result",
+            "error_body": "Check your connection and try again.",
+            "invalid_body": "This result was shared from a newer version of the app. Update the app and try again.",
+            "home": "Back to home"
         }
     },
     "common": {

@@ -1,10 +1,14 @@
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { createTransport } from "nodemailer";
 import { feedbackSubject, feedbackText } from "./feedbackMail";
+import {
+    SHARE_DAILY_LIMIT, SHARE_MAX_BYTES, checkSharePayload, codeFromSegment, newShareCode, renderMissingPage,
+    renderSharePage, shareUrl, type ShareDoc,
+} from "./share";
 
 initializeApp();
 
@@ -182,5 +186,103 @@ export const submitFeedback = onCall(
             await ref.update({ status: "mail_failed", mailError: String(error?.message || error).slice(0, 500) });
         }
         return { ok: true, id: ref.id };
+    },
+);
+
+/* ───────────── Sonuç paylaşımı ─────────────
+ * createShare: uygulama sonuç ekranından çağırır. Yalnız ürünün kendisi saklanır (shares/{kod}); aile, profil, kişisel
+ * uyum ve fotoğraf istemcide ayıklanır (lib/sharePayload.ts), burada da bilinmeyen alanlar düşer.
+ * share: herkese açık okuma. Hosting /s/** ve /api/share/** isteklerini buraya yönlendirir (firebase.json).
+ *   /s/<ad>-<kod>      -> web sayfası (uygulaması olmayan kişi ve bağlantı önizlemesi)
+ *   /api/share/<kod>   -> uygulamanın sonucu açtığı veri
+ * Firestore kuralı gerekmez: yazmayı ve okumayı sunucu yapar. Belgede hesap kimliği durur ama dışarı verilmez.
+ */
+export const createShare = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const uid = request.auth.uid;
+        const payload = (request.data || {}) as any;
+        if (JSON.stringify(payload).length > SHARE_MAX_BYTES + 20_000) throw new HttpsError("invalid-argument", "Payload too large.");
+        const checked = checkSharePayload(payload);
+        if (!checked.ok) throw new HttpsError("invalid-argument", checked.reason === "too_large" ? "Payload too large." : "Invalid share payload.");
+
+        const db = getFirestore();
+        const day = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+        const limitRef = db.doc(`share_limits/${uid}`);
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(limitRef);
+            const cur = snap.exists && snap.get("day") === day ? Number(snap.get("count") || 0) : 0;
+            if (cur >= SHARE_DAILY_LIMIT) throw new HttpsError("resource-exhausted", "Daily share limit reached.");
+            tx.set(limitRef, { day, count: cur + 1 });
+        });
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const code = newShareCode();
+            try {
+                await db.doc(`shares/${code}`).create({ v: 1, uid, createdAt: FieldValue.serverTimestamp(), ...checked.doc });
+                return { code, url: shareUrl(checked.doc.slug, code) };
+            } catch (error: any) {
+                // Kod çakıştıysa (ALREADY_EXISTS) yeni kodla yeniden denenir.
+                if (error?.code !== 6 && error?.code !== "already-exists") throw new HttpsError("internal", "Share could not be saved.");
+            }
+        }
+        throw new HttpsError("internal", "Share could not be saved.");
+    },
+);
+
+async function readShare(code: string): Promise<ShareDoc | null> {
+    const snap = await getFirestore().doc(`shares/${code}`).get();
+    if (!snap.exists) return null;
+    const d = snap.data() as any;
+    if (!d || typeof d.dataJson !== "string" || !d.summary) return null;
+    return {
+        lang: d.lang, name: String(d.name || ""), brand: String(d.brand || ""), slug: String(d.slug || "urun"),
+        summary: d.summary, ingredients: Array.isArray(d.ingredients) ? d.ingredients : [], dataJson: d.dataJson,
+    };
+}
+
+export const share = onRequest(
+    { region: REGION, timeoutSeconds: 20, memory: "256MiB", maxInstances: 20 },
+    async (req, res) => {
+        res.set("X-Content-Type-Options", "nosniff");
+        res.set("Referrer-Policy", "no-referrer");
+        if (req.method !== "GET" && req.method !== "HEAD") {
+            res.status(405).send("Method not allowed");
+            return;
+        }
+        const path = String(req.path || "/");
+        const page = /^\/s\/([^/]{1,80})\/?$/.exec(path);
+        const api = /^\/api\/share\/([^/]{1,80})\/?$/.exec(path);
+        try {
+            if (api) {
+                const code = codeFromSegment(api[1]);
+                const doc = code ? await readShare(code) : null;
+                if (!doc) {
+                    res.set("Cache-Control", "public, max-age=60");
+                    res.status(404).json({ error: "not_found" });
+                    return;
+                }
+                res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+                res.set("Content-Type", "application/json; charset=utf-8");
+                res.status(200).send(`{"v":1,"lang":${JSON.stringify(doc.lang)},"name":${JSON.stringify(doc.name)},"brand":${JSON.stringify(doc.brand)},"data":${doc.dataJson}}`);
+                return;
+            }
+            const code = page ? codeFromSegment(page[1]) : null;
+            const doc = code ? await readShare(code) : null;
+            res.set("Content-Type", "text/html; charset=utf-8");
+            res.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+            if (!doc || !code) {
+                res.set("Cache-Control", "public, max-age=60");
+                res.status(404).send(renderMissingPage(req.get("accept-language")));
+                return;
+            }
+            res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+            res.status(200).send(renderSharePage(doc, code));
+        } catch (error: any) {
+            logger.error("share failed:", error?.message || error);
+            res.set("Cache-Control", "no-store");
+            res.status(500).send("Server error");
+        }
     },
 );

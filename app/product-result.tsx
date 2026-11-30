@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import { View, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Modal, Pressable, PanResponder, Animated, GestureResponderEvent, Linking, NativeSyntheticEvent, NativeScrollEvent, Alert } from "react-native";
+import { View, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Modal, Pressable, PanResponder, Animated, GestureResponderEvent, Linking, NativeSyntheticEvent, NativeScrollEvent, Alert, Share, ActivityIndicator } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
 import GlassSurface from "../components/ui/GlassSurface";
@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
 import { readNutritionTable } from "../lib/nutritionTableReader";
 import { registerScanUpdate } from "../lib/scanHistory";
+import { createShareLink } from "../lib/share";
 import { uploadImage } from "../lib/storageHelper";
 import { useAuth } from "../context/AuthContext";
 import { incrementScanCount } from "../lib/firestore";
@@ -121,11 +122,18 @@ export default function ProductResultScreen() {
     const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
     const isHistoryView = params.viewMode === 'history';
+    // Paylaşılan sonuç (bağlantıyla açıldı): yalnız görüntüleme. Kaydedilmez, tarama hakkı düşmez, kişisel uyum
+    // ve aile bölümü gösterilmez.
+    const isShared = params.viewMode === 'shared';
+    const isReadOnly = isHistoryView || isShared;
 
     const tempResult = TempStore.getResult();
     const data = tempResult?.data;
     const imageUri = tempResult?.image || undefined;
-    const source = tempResult?.meta?.source as "camera" | "barcode" | "text" | undefined;
+    const source = tempResult?.meta?.source as "camera" | "barcode" | "text" | "shared" | undefined;
+    // Paylaşım bağlantısı: bir kez üretilir, aynı sonuç için yeniden kullanılır. Paylaşılan sonuçta gelen bağlantıdır.
+    const [shareBusy, setShareBusy] = useState(false);
+    const shareUrlRef = useRef<string | null>(tempResult?.meta?.shareUrl || null);
     const isBarcodeSource = source === "barcode";
 
     const [currentData, setCurrentData] = useState<any>(data);
@@ -166,7 +174,7 @@ export default function ProductResultScreen() {
     }, [showReviewPrompt]);
     const reviewBlocking = !reviewDecided || (reviewWantsRef.current && (!reviewSeen || showReviewPrompt));
     useTour("result", RESULT_TOUR, {
-        ready: isFocused && !(isAdLoading && !isPremium) && !reviewBlocking && !showResultPaywall && !showComparePicker && !showDetailModal && !showNutriInfo && !showFeedback,
+        ready: !isShared && isFocused && !(isAdLoading && !isPremium) && !reviewBlocking && !showResultPaywall && !showComparePicker && !showDetailModal && !showNutriInfo && !showFeedback,
         delay: 900,
     });
 
@@ -247,7 +255,7 @@ export default function ProductResultScreen() {
             <View style={styles.errorContainer}>
                 <Ionicons name="alert-circle-outline" size={48} color={colors.gray[400]} />
                 <Text style={styles.errorText}>{t("results.errorLoad")}</Text>
-                <TouchableOpacity style={styles.backButtonSimple} onPress={() => router.back()}>
+                <TouchableOpacity style={styles.backButtonSimple} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
                     <Text style={styles.backButtonText}>{t("common.back")}</Text>
                 </TouchableOpacity>
             </View>
@@ -257,7 +265,7 @@ export default function ProductResultScreen() {
     // Değer anı: başarılı tarama sayılır + eligibility kontrol edilir (mount'ta bir kez,
     // premium-agnostik). Eligible ise bu taramada interstitial ATLANIR, prompt planlanır.
     useEffect(() => {
-        if (isHistoryView) {
+        if (isReadOnly) {
             setReviewDecided(true);
             return;
         }
@@ -281,12 +289,12 @@ export default function ProductResultScreen() {
         return () => {
             if (reviewTimerRef.current) clearTimeout(reviewTimerRef.current);
         };
-    }, [isHistoryView]);
+    }, [isReadOnly]);
 
     // Interstitial reklam: review kararı verildikten sonra çalışır. Review-uygun taramada
     // (reviewWantsRef) reklam gösterilmez — reklam + prompt üst üste binmesin.
     useEffect(() => {
-        if (isHistoryView) {
+        if (isReadOnly) {
             setIsAdLoading(false);
             return;
         }
@@ -312,10 +320,10 @@ export default function ProductResultScreen() {
             setIsAdLoading(false);
         };
         handleAd();
-    }, [isPremium, reviewDecided, isHistoryView]);
+    }, [isPremium, reviewDecided, isReadOnly]);
 
     useEffect(() => {
-        if (params.viewMode === 'history') return;
+        if (params.viewMode === 'history' || params.viewMode === 'shared') return;
         if (!user || !data) return;
         if (TempStore.getSaveState() !== 'idle') return;
         TempStore.markSaving();
@@ -419,6 +427,7 @@ export default function ProductResultScreen() {
             };
             const measured = nextDecision.product.confidence === "measured";
             haptics.success();
+            shareUrlRef.current = null; // sonuç değişti, eski bağlantı eski puanı gösterir
             setTableMessage({ text: t(measured ? "results.hero.table_added" : "results.hero.table_partial"), ok: measured });
             setTableRev((r) => r + 1);
         } catch (e) {
@@ -549,7 +558,7 @@ export default function ProductResultScreen() {
     const product = data.product || {};
     // TEK KARAR: puan, durum, metin, rozet, renk, aile özeti ve asistan özeti aynı bulgulardan.
     const facts: ProductFacts = factsOf(data);
-    const decision: Decision = buildDecision(facts, memberRefs(familyMembers, profilesData), t);
+    const decision: Decision = buildDecision(facts, isShared ? [] : memberRefs(familyMembers, profilesData), t);
     const userDietLabel = (diet: string) => (diet === 'KETO' ? t("results.diet_card.keto_title") : t("results.diet_card.lowcarb_title"));
     // AI katkılarını yerel DB ile zenginleştir (kaçan E-kodlarını ham metinden yakala).
     const langKey: 'tr' | 'en' | 'es' = isTr ? 'tr' : isEs ? 'es' : 'en';
@@ -571,7 +580,9 @@ export default function ProductResultScreen() {
     // Takviye edici gıda: halkada sayı yerine "Takviye" (lib/engine/supplement.ts).
     const isSupplement = decision.product.kind === "supplement";
     // Deneme sınırı: okunamayan tabloyu sınırsız kez göndermek yapay zeka maliyeti üretir.
-    const canAddTable = !isSupplement && tableAttemptsRef.current < MAX_TABLE_ATTEMPTS;
+    const canAddTable = !isShared && !isSupplement && tableAttemptsRef.current < MAX_TABLE_ATTEMPTS;
+    // Eski yöntemle kayıtlı taramada doğrulanmış bulgu yoktur, paylaşılmaz.
+    const canShare = facts.method !== "legacy";
     const displayScore = ownerReport?.score ?? null;
     const displayVerdict = ownerReport?.title || t("results.analysis.status.uncertain");
     const displaySummary = ownerReport?.summary || "";
@@ -615,6 +626,37 @@ export default function ProductResultScreen() {
         haptics.selection();
         setSelectedMemberReport(familyAnalysis[next]);
     };
+
+    // Paylaş: yalnız ürünün kendisi gider. Karar profilsiz yeniden kurulur, böylece kişisel uyum ve aile bilgisi
+    // paylaşılan veriye hiçbir yoldan giremez (lib/sharePayload.ts beyaz listesi ayrıca korur).
+    const handleShare = async () => {
+        if (shareBusy) return;
+        haptics.selection();
+        const name = product.name || t("results.unknownProduct");
+        let url = shareUrlRef.current;
+        if (!url) {
+            setShareBusy(true);
+            const pub = buildDecision(facts, [], t);
+            const res = await createShareLink({
+                data, facts, product: pub.product, highlights: pub.highlights,
+                lang: i18n.language || "en", name, brand: product.brand || "",
+            });
+            setShareBusy(false);
+            if (!res.ok) {
+                Alert.alert(t("results.share.error_title"), t(res.reason === "limit" ? "results.share.limit" : "results.share.error"));
+                return;
+            }
+            url = res.url;
+            shareUrlRef.current = url;
+        }
+        const line = productScore != null
+            ? t("results.share.message", { name, score: productScore })
+            : t("results.share.message_plain", { name });
+        try {
+            await Share.share({ message: `${line}\n${url}` });
+        } catch {}
+    };
+    const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
     const handleAskGuru = () => {
         const ingredientNames = (data.details?.ingredients || [])
@@ -719,7 +761,19 @@ export default function ProductResultScreen() {
                         <Text style={styles.compatHiddenNote}>{resultNotes.join(" ")}</Text>
                     )}
 
+                    {/* Paylaşılan sonuç: kişisel karar yerine kısa bilgi */}
+                    {isShared && (
+                        <View style={[styles.summaryCard, { backgroundColor: colors.primary + (isDark ? '1F' : '12'), borderColor: colors.primary + (isDark ? '40' : '30') }]}>
+                            <View style={styles.verdictRow}>
+                                <Ionicons name="share-social" size={15} color={colors.primary} />
+                                <Text style={[styles.verdictTitle, { color: colors.primary }]}>{t("results.shared.title")}</Text>
+                            </View>
+                            <Text style={styles.summaryText}>{t("results.shared.body")}</Text>
+                        </View>
+                    )}
+
                     {/* Verdict + Summary */}
+                    {!isShared && (
                     <View {...summaryTarget} style={[styles.summaryCard, { backgroundColor: scoreColor + (isDark ? '1F' : '12'), borderColor: scoreColor + (isDark ? '40' : '30') }]}>
                         <View style={styles.verdictRow}>
                             <View style={[styles.verdictDot, { backgroundColor: scoreColor }]} />
@@ -730,6 +784,7 @@ export default function ProductResultScreen() {
                             <Text style={[styles.summaryText, { color: VERDICT_COLOR[decision.family.status === "violated" ? "violated" : "caution"] }]}>{decision.family.line}</Text>
                         )}
                     </View>
+                    )}
 
                     {/* Nutri-Score Bar */}
                     {nutriGrade ? (
@@ -743,6 +798,7 @@ export default function ProductResultScreen() {
 
                     {/* Gerçekte ne tüketiyorsun? — kompozisyon görseli */}
                     {/* Kartın alt boşluğu tur hedefinin dışında: vurgu karta otursun. */}
+                    {!isShared && (
                     <View {...consumptionTarget} style={styles.consumptionSlot}>
                         <ConsumptionReveal
                             data={data}
@@ -751,6 +807,7 @@ export default function ProductResultScreen() {
                             onRequirePaywall={() => setShowResultPaywall(true)}
                         />
                     </View>
+                    )}
 
                     {/* Critical Alerts */}
                     {criticalBadges.length > 0 && (
@@ -771,10 +828,11 @@ export default function ProductResultScreen() {
                     )}
 
                     {/* Diet Card */}
-                    {renderDietScoreCard()}
+                    {!isShared && renderDietScoreCard()}
                 </View>
 
                 {/* Family Compatibility */}
+                {!isShared && (
                 <View {...familyTarget} style={styles.familyZone}>
                     <Text variant="display" style={styles.sectionTitle} numberOfLines={1}>{t("results.family.heading", { defaultValue: "Aile uyumu" })}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.familyList}>
@@ -801,6 +859,7 @@ export default function ProductResultScreen() {
                         })}
                     </ScrollView>
                 </View>
+                )}
 
                 {/* Detailed Analysis */}
                 <View {...detailsTarget} style={styles.detailZone} onLayout={(e) => { detailYRef.current = e.nativeEvent.layout.y; }}>
@@ -822,6 +881,7 @@ export default function ProductResultScreen() {
                 </View>
 
                 {/* Geri bildirim: her sonuçta. Veriler e-postayla geliştiriciye gider (functions/src/index.ts submitFeedback). */}
+                {!isShared && (
                 <TouchableOpacity
                     style={styles.feedbackRow}
                     onPress={() => { haptics.selection(); setShowFeedback(true); }}
@@ -832,6 +892,7 @@ export default function ProductResultScreen() {
                     <Text style={styles.feedbackText}>{t("feedback.link")}</Text>
                     <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
                 </TouchableOpacity>
+                )}
 
                 {/* Disclaimer */}
                 <View style={styles.footerNote}>
@@ -862,7 +923,7 @@ export default function ProductResultScreen() {
             {/* Geri düğmesi sayfayla kaymaz: sayfanın neresinde olunursa olsun ana ekrana tek dokunuş.
                 (Yandan kaydırma da çalışır ama bilmeyen kullanıcı en tepeye çıkmak zorunda kalıyordu.) */}
             <Pressable
-                onPress={() => router.back()}
+                onPress={goBack}
                 style={[styles.headerBtn, { top: insets.top + 8 }]}
                 accessibilityRole="button"
                 accessibilityLabel={t("common.back")}
@@ -873,6 +934,22 @@ export default function ProductResultScreen() {
                 </GlassSurface>
             </Pressable>
 
+            {/* Paylaş: geri düğmesinin sağdaki eşi. Sağ kenardaki geçmiş şeridinin (24 pt) içinde kalmaz. */}
+            {canShare && (
+                <Pressable
+                    onPress={handleShare}
+                    disabled={shareBusy}
+                    style={[styles.headerBtn, styles.headerBtnRight, { top: insets.top + 8 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("results.share.button")}
+                    hitSlop={8}
+                >
+                    <GlassSurface radius={21} tone="dark" elevation="sm" style={StyleSheet.absoluteFill} contentStyle={styles.headerBtnInner}>
+                        {shareBusy ? <ActivityIndicator size="small" color="#FFF" /> : <Ionicons name="share-outline" size={20} color="#FFF" />}
+                    </GlassSurface>
+                </Pressable>
+            )}
+
             {/* Sabit cam eylem çubuğu. Yanlardan EDGE_SAFE_INSET içeride: sağ kenardaki geçmiş şeridi
                 (24 pt, AppShellSidebar) "Tekrar Çek"in dış ucunu kapatmasın. */}
             <View
@@ -881,17 +958,19 @@ export default function ProductResultScreen() {
                 style={[styles.actionBarWrap, { bottom: Math.max(insets.bottom, 12) + 4 }]}
             >
                 <GlassSurface radius={ACTION_BAR_H / 2} dense elevation="lg" style={styles.actionBar} contentStyle={styles.actionBarInner}>
+                    {/* Paylaşılan sonuç yalnız görüntülenir: tek eylem kendi ürününü taramaktır. */}
                     <Pressable
-                        onPress={handleAskGuru}
+                        onPress={isShared ? handleRescan : handleAskGuru}
                         accessibilityRole="button"
                         style={({ pressed }) => [styles.actionPrimary, pressed && { transform: [{ scale: 0.97 }] }]}
                     >
                         <LinearGradient colors={["#FF8A3D", colors.primary, colors.primaryDeep]} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                        <Ionicons name="sparkles" size={17} color="#FFF" />
+                        <Ionicons name={isShared ? "scan-outline" : "sparkles"} size={17} color="#FFF" />
                         <Text style={styles.actionPrimaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.15}>
-                            {t("results.ask_guru")}
+                            {isShared ? t("results.shared.scan_own") : t("results.ask_guru")}
                         </Text>
                     </Pressable>
+                    {!isShared && (<>
                     <Pressable
                         onPress={() => setShowComparePicker(true)}
                         accessibilityRole="button"
@@ -912,6 +991,7 @@ export default function ProductResultScreen() {
                             {t("results.actions.rescan", { defaultValue: "Tekrar Çek" })}
                         </Text>
                     </Pressable>
+                    </>)}
                 </GlassSurface>
             </View>
 
@@ -1131,6 +1211,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     headerBtn: {
         position: 'absolute', left: EDGE_SAFE_INSET - 4, width: 42, height: 42, borderRadius: 21, zIndex: 5,
     },
+    headerBtnRight: { left: undefined, right: EDGE_SAFE_INSET },
     headerBtnInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     brandHeader: { alignItems: 'center', justifyContent: 'center', paddingBottom: 24 },
 
