@@ -1,13 +1,9 @@
-// Profilsiz ürün puanı: beslenme niteliği (Nutri-Score 2023) + işlenmişlik + katkı riski.
+// Profilsiz ürün puanı: beslenme niteliği (Nutri-Score 2023) ile içerik kalitesinin ağırlıklı ortalaması.
 // Kişisel uyum burada YOKTUR. Veri güvenilirliği puana ceza değil, ayrı göstergedir (confidence).
-import { getAdditiveInfo } from "../../constants/additives";
-import { scoringRisk } from "./additiveEvidence";
 import { computeNutriScore } from "./nutriscore";
 import { upfMarkers } from "./facts";
-import {
-    ADDITIVE_PENALTY, CLASS_BANDS, KJ_PER_KCAL, NOVA_ADJUST, SCORE_FLOOR, SCORE_MAX,
-    TRANS_FAT_MEASURED_MIN, TRANS_FAT_PENALTY,
-} from "./thresholds";
+import { computeIngredientQuality } from "./ingredientQuality";
+import { CLASS_BANDS, KJ_PER_KCAL, SCORE_FLOOR, SCORE_MAX, SCORE_WEIGHTS } from "./thresholds";
 import type { Confidence, NutrientKey, NutriScoreResult, ProductFacts, ProductScore } from "./types";
 
 const CORE: NutrientKey[] = ["energyKcal", "sugar", "satFat", "salt", "protein"];
@@ -43,10 +39,10 @@ export function computeProductScore(f: ProductFacts): ProductScore {
     let nutriscore: NutriScoreResult | null = null;
     let nutrition: number | null = null;
     if (coreKnown || f.nsGroup === "water") {
-        // Lif ve meyve-sebze beyanı zorunlu değil: ölçülmüş yoksa 0 sayılır (Nutri-Score uygulaması).
-        // Tahmin yolunda tahmini değerleri de kullanırız.
-        const fiber = v.fiber && (confidence === "estimated" || v.fiber.source !== "estimate") ? v.fiber.value : 0;
-        const fv = f.fruitVegPercent && (confidence === "estimated" || f.fruitVegPercent.source !== "estimate") ? f.fruitVegPercent.value : 0;
+        // Lif beyanı zorunlu değil, meyve-sebze oranı etikette hiç yazmaz: ölçülmüş değer yoksa tahmin kullanılır.
+        // İki yolda da aynı kural geçerlidir, böylece besin tablosu eklemek bu iki girdiyi sıfıra düşürmez.
+        const fiber = v.fiber ? v.fiber.value : 0;
+        const fv = f.fruitVegPercent ? f.fruitVegPercent.value : 0;
         const sweetener = f.ingredients.some((i) => i.tags.includes("sweetener_artificial") || i.tags.includes("stevia") || i.tags.includes("sweetener_polyol"));
         nutriscore = computeNutriScore(f.nsGroup, {
             energyKj: (get("energyKcal") ?? 0) * KJ_PER_KCAL,
@@ -66,27 +62,10 @@ export function computeProductScore(f: ProductFacts): ProductScore {
             : nutriScoreTo100(nutriscore);
     }
 
-    // İşlenmişlik
+    // İçerik kalitesi: işlenmişlik, eklenmiş şeker, katkı riski, trans yağ (her bulgu bir kez).
     const nova = f.nova.group;
-    const novaAdj = nova ? NOVA_ADJUST[nova] : 0;
-
-    // Katkı riski (tek eksen: katkı). Tatlandırıcı, palm vb. için ayrıca kelime cezası YOK.
-    const hazardous: string[] = [];
-    const caution: string[] = [];
-    for (const code of f.additives) {
-        const risk = scoringRisk(code, getAdditiveInfo(code)?.risk);
-        if (risk === "HAZARDOUS") hazardous.push(code);
-        else if (risk === "CAUTION") caution.push(code);
-    }
-    const additiveAdj = -(
-        Math.min(hazardous.length * ADDITIVE_PENALTY.hazardous, ADDITIVE_PENALTY.hazardousMax)
-        + Math.min(caution.length * ADDITIVE_PENALTY.caution, ADDITIVE_PENALTY.cautionMax)
-    );
-
-    // Trans yağ: ölçülmüş değer varsa o, yoksa "kısmen hidrojenize" içerik. Tek ceza.
-    const trans = v.transFat && v.transFat.source !== "estimate" ? v.transFat.value : null;
-    const partial = f.ingredients.some((i) => i.tags.includes("hydrogenated_partial"));
-    const transAdj = (trans != null ? trans > TRANS_FAT_MEASURED_MIN : partial) ? -TRANS_FAT_PENALTY : 0;
+    const ingredient = computeIngredientQuality(f);
+    const { hazardous, caution } = ingredient;
 
     // Takviye edici gıda: puan yok. Nutri-Score 100 g içindir, takviyenin günlük dozu birkaç gramdır.
     // NOVA da gıda için tanımlıdır. Katkı listeleri bilgi olarak kalır (kartta ve eksilerde).
@@ -97,7 +76,9 @@ export function computeProductScore(f: ProductFacts): ProductScore {
             score: null,
             confidence: "unknown",
             nutriscore: null,
-            parts: { nutrition: null, nova: 0, additives: 0, transFat: 0 },
+            parts: { nutrition: null, ingredient: ingredient.score },
+            weights: SCORE_WEIGHTS,
+            ingredient,
             nova: null,
             novaMarkers: [],
             hazardous,
@@ -107,17 +88,19 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         };
     }
 
+    // Ürün puanı = beslenme niteliği ile içerik kalitesinin ağırlıklı ortalaması.
     let score: number | null = null;
     if (nutrition != null) {
-        score = Math.round(Math.max(SCORE_FLOOR, Math.min(SCORE_MAX, nutrition + novaAdj + additiveAdj + transAdj)));
+        const raw = SCORE_WEIGHTS.nutrition * nutrition + SCORE_WEIGHTS.ingredient * ingredient.score;
+        score = Math.round(Math.max(SCORE_FLOOR, Math.min(SCORE_MAX, raw)));
     } else if (f.method === "legacy" && typeof f.legacyScore === "number") {
         score = Math.round(f.legacyScore);
         confidence = "legacy";
     }
 
     const breakdown = nutriscore
-        ? `NS ${nutriscore.grade} (${nutriscore.points}) -> ${nutrition}; NOVA ${nova ?? "?"} ${novaAdj}; katki ${additiveAdj}; trans ${transAdj} = ${score} [${confidence}]`
-        : `beslenme verisi yok [${confidence}]`;
+        ? `beslenme ${nutrition} (NS ${nutriscore.grade} ${nutriscore.points}) x${SCORE_WEIGHTS.nutrition} + icerik ${ingredient.score} x${SCORE_WEIGHTS.ingredient} [${ingredient.items.map((i) => `${i.key} ${i.points}`).join(", ")}] = ${score} [${confidence}]`
+        : `beslenme verisi yok; icerik ${ingredient.score} [${confidence}]`;
 
     return {
         kind: "food",
@@ -125,7 +108,9 @@ export function computeProductScore(f: ProductFacts): ProductScore {
         score,
         confidence,
         nutriscore,
-        parts: { nutrition, nova: novaAdj, additives: additiveAdj, transFat: transAdj },
+        parts: { nutrition, ingredient: ingredient.score },
+        weights: SCORE_WEIGHTS,
+        ingredient,
         nova,
         novaMarkers: nova === 4 ? upfMarkers(f.ingredients, f.additives, f.fullText).slice(0, 4) : [],
         hazardous,

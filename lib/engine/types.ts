@@ -161,6 +161,26 @@ export interface NutriScoreResult {
     components: NsComponent[];
 }
 
+export interface IngredientQualityItem {
+    key: "processing" | "addedSugar" | "additives" | "transFat";
+    /** Negatif sayı: içerik kalitesinden düşen puan. */
+    points: number;
+    /** Bulgunun dayandığı içerik adları ya da katkı kodları. */
+    evidence: string[];
+    nova?: 1 | 2 | 3 | 4 | null;
+    markerClasses?: ("sweetener" | "colorant" | "emulsifier" | "flavoring" | "industrial")[];
+    /** Eklenmiş şekerin içindekiler listesindeki sırası (1'den başlar). */
+    position?: number;
+}
+
+export interface IngredientQuality {
+    /** 0-100: 100 = bulgu yok. */
+    score: number;
+    items: IngredientQualityItem[];
+    hazardous: string[];
+    caution: string[];
+}
+
 export interface ProductScore {
     /** "supplement": takviye edici gıda, puanlanmaz (Nutri-Score 100 g içindir, takviyenin günlük dozu birkaç gramdır). */
     kind: "food" | "supplement";
@@ -169,7 +189,11 @@ export interface ProductScore {
     score: number | null;
     confidence: Confidence;
     nutriscore: NutriScoreResult | null;
-    parts: { nutrition: number | null; nova: number; additives: number; transFat: number };
+    /** İki bileşen (0-100). Ürün puanı bunların ağırlıklı ortalamasıdır (thresholds.SCORE_WEIGHTS). */
+    parts: { nutrition: number | null; ingredient: number };
+    weights: { nutrition: number; ingredient: number };
+    /** İçerik kalitesinin dökümü: hangi bulgu kaç puan düşürdü. */
+    ingredient: IngredientQuality;
     nova: 1 | 2 | 3 | 4 | null;
     /** NOVA 4 kararının dayandığı içerikler ve katkılar (dökümde gösterilir). */
     novaMarkers: string[];

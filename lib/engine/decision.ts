@@ -69,9 +69,11 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     if (sat != null && sat > high.satFat) cons.push(t("engine.hl.high_satfat", { unit, v: r1(sat) }));
     if (product.nova === 4) cons.push(t("engine.hl.upf"));
     if (product.hazardous.length) cons.push(t("engine.hl.hazardous", { items: product.hazardous.join(", ") }));
-    if (product.parts.transFat < 0) cons.push(t("engine.hl.trans"));
+    if (product.ingredient.items.some((i) => i.key === "transFat")) cons.push(t("engine.hl.trans"));
     const sweet = f.ingredients.filter((i) => i.tags.includes("sweetener_artificial"));
     if (sweet.length) cons.push(t("engine.hl.sweetener", { items: Array.from(new Set(sweet.map((s) => s.name))).slice(0, 3).join(", ") }));
+    const sugarItem = supp ? undefined : product.ingredient.items.find((i) => i.key === "addedSugar");
+    if (sugarItem) cons.push(t(sugarItem.position === 1 ? "engine.hl.added_sugar_first" : "engine.hl.added_sugar", { items: sugarItem.evidence.join(", ") }));
     if (fiber != null && fiber >= EU_CLAIMS.highFibre) pros.push(t("engine.hl.high_fiber", { unit, v: r1(fiber) }));
     if (badges.includes("HIGH_PROTEIN")) pros.push(t("engine.hl.high_protein"));
     if (sugar != null && sugar <= (c.drink ? EU_CLAIMS.lowSugarsLiquid : EU_CLAIMS.lowSugarsSolid)) pros.push(t("engine.hl.low_sugar", { unit, v: r1(sugar) }));
@@ -79,32 +81,38 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     if (badges.includes("NO_ADDITIVES")) pros.push(t("engine.hl.no_additives"));
     if (badges.includes("WHOLE_GRAIN")) pros.push(t("engine.hl.whole_grain"));
     if (!supp && f.fruitVegPercent && f.fruitVegPercent.source !== "estimate" && f.fruitVegPercent.value > 40) pros.push(t("engine.hl.fruit_veg", { v: Math.round(f.fruitVegPercent.value) }));
-    if (product.confidence === "estimated") cons.push(t("engine.hl.estimated"));
-    if (!supp && product.confidence === "unknown") cons.push(t("engine.hl.no_nutrition"));
+    const anySweetener = f.ingredients.some((i) => i.tags.some((tg) => tg === "sweetener_artificial" || tg === "sweetener_polyol" || tg === "stevia"));
+    if (!supp && c.allClassified && !sugarItem && !anySweetener) pros.push(t("engine.hl.no_added_sugar"));
+    // "Besin tablosu okunamadı" ürünün eksisi değildir: halkanın altındaki notta ve dökümde yazar, eksilere girmez.
 
     /* İçerik risk etiketi ve nedeni (ekrandaki çipler): profil kuralları ve ürün bulgularından */
+    // Çip rengi ve notu puanı düşüren bulguyla aynı kaynaktan gelir: işaretli her içeriğin nedeni dökümde de vardır.
     const TAG_NOTE: Partial<Record<string, string>> = {
-        added_sugar: "added_sugar", palm_oil: "palm_oil", sweetener_artificial: "sweetener",
+        palm_oil: "palm_oil", sweetener_artificial: "sweetener", stevia: "stevia", sweetener_polyol: "polyol",
         processed_meat: "processed_meat", hydrogenated_partial: "hydrogenated",
     };
     const ownerRules = (owner?.rules || []).filter((r) => r.verdict === "violated" || r.verdict === "caution");
+    const processingItem = supp ? undefined : product.ingredient.items.find((i) => i.key === "processing");
+    const markerNames = new Set(processingItem?.evidence || []);
+    const sugarNames = new Set(sugarItem?.evidence || []);
     const ingredientNotes: string[][] = [];
     const ingredientRisk = f.ingredients.map((i) => {
         const notes: string[] = [];
         let level: "High" | "Medium" | "Safe" = "Safe";
+        const raise = (to: "High" | "Medium") => { if (to === "High" || level !== "High") level = to; };
         for (const r of ownerRules) {
             if (!r.evidence.includes(i.name)) continue;
             notes.push(r.message);
-            if (r.verdict === "violated") level = "High";
-            else if (level !== "High") level = "Medium";
+            raise(r.verdict === "violated" ? "High" : "Medium");
         }
+        if (sugarNames.has(i.name)) { notes.push(t("engine.ing.added_sugar")); raise("Medium"); }
         for (const tg of i.tags) {
             const key = TAG_NOTE[tg];
             if (!key) continue;
             notes.push(t(`engine.ing.${key}`));
-            if (tg === "hydrogenated_partial") level = "High";
-            else if (level !== "High") level = "Medium";
+            raise(tg === "hydrogenated_partial" ? "High" : "Medium");
         }
+        if (markerNames.has(i.name)) { notes.push(t("engine.ing.upf_marker")); raise("Medium"); }
         ingredientNotes.push(Array.from(new Set(notes)));
         return level;
     });
@@ -112,7 +120,7 @@ export function buildDecision(f: ProductFacts, members: FamilyMemberRef[], t: T,
     /* Asistana giden özet: aynı bulgular */
     const lines: string[] = [];
     if (supp) lines.push(`Product type: food supplement. No product score: Nutri-Score and NOVA do not apply to supplements (label evidence: ${product.supplementEvidence.join(" + ")}). Do not judge suitability by life stage or dose.`);
-    else lines.push(`Product score: ${product.score ?? "unknown"}/100 (${product.confidence}${product.nutriscore ? `, Nutri-Score ${product.nutriscore.grade}` : ""}, NOVA ${product.nova ?? "?"})`);
+    else lines.push(`Product score: ${product.score ?? "unknown"}/100 = ${Math.round(product.weights.nutrition * 100)}% nutrition quality (${product.parts.nutrition ?? "unknown"}/100${product.nutriscore ? `, Nutri-Score ${product.nutriscore.grade}` : ""}, ${product.confidence}) + ${Math.round(product.weights.ingredient * 100)}% ingredient quality (${product.parts.ingredient}/100; ${product.ingredient.items.map((i) => `${i.key} ${i.points}${i.evidence.length ? ` [${i.evidence.join(", ")}]` : ""}`).join("; ") || "no findings"}), NOVA ${product.nova ?? "?"}`);
     for (const x of memberReports) {
         if (x.report.status === "none") continue;
         const reasons = x.report.rules.filter((r) => r.verdict !== "satisfied").map((r) => `${r.verdict}: ${r.message}`).join(" | ");

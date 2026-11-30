@@ -4,7 +4,22 @@
 import type { ScanResult } from "./firestore";
 import { buildDecision, factsOf, type ProfileInput } from "./engine";
 
-export function scanToResultData(item: ScanResult) {
+// Bu oturumda sonradan besin tablosu eklenen taramalar. Ana ekran şeridi, geçmiş ve asistan listesi belgeyi
+// yeniden çekene kadar eski kaydı elinde tutar; açıldığında güncel sonuç görünsün diye güncelleme burada da durur.
+type ScanUpdate = Pick<ScanResult, "score" | "verdict" | "badges" | "miniData">;
+const sessionUpdates = new Map<string, ScanUpdate>();
+
+export function registerScanUpdate(scanId: string, update: ScanUpdate) {
+  if (scanId) sessionUpdates.set(scanId, update);
+}
+
+function effective(item: ScanResult): ScanResult {
+  const u = item.id ? sessionUpdates.get(item.id) : undefined;
+  return u ? { ...item, ...u } : item;
+}
+
+export function scanToResultData(input: ScanResult) {
+  const item = effective(input);
   const rawProduct = JSON.parse(item.miniData);
   const isNewFormat = rawProduct.product !== undefined;
 
@@ -61,13 +76,15 @@ const summaryCache = new Map<string, ScanSummary>();
  * metni kullanılmaz; böylece liste ile ayrıntı ekranı çelişmez.
  */
 export function scanSummary(
-  item: ScanResult,
+  input: ScanResult,
   ownerProfile: ProfileInput | undefined,
   t: (key: string, options?: any) => string,
   lang = "",
 ): ScanSummary {
-  // Firebase'den yazılan düzeltme (override) da anahtarda: düzeltilen kayıt eski özetle kalmasın.
-  const key = `${item.id}|${lang}|${JSON.stringify(ownerProfile || null)}|${JSON.stringify(item.override || null)}`;
+  const item = effective(input);
+  // Firebase'den yazılan düzeltme (override) ve sonradan eklenen besin tablosu (miniData değişir) da anahtarda:
+  // güncellenen kayıt eski özetle kalmasın.
+  const key = `${item.id}|${item.miniData?.length ?? 0}|${lang}|${JSON.stringify(ownerProfile || null)}|${JSON.stringify(item.override || null)}`;
   const hit = summaryCache.get(key);
   if (hit) return hit;
   let out: ScanSummary;

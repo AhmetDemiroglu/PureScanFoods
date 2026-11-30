@@ -507,7 +507,6 @@
             "body": "Bazı ürün alanları OpenFoodFacts veritabanından gelir. Veri eksik veya hatalı görünüyorsa, tam AI analizi için içerik etiketini kamerayla tarayın.",
             "cta": "Kamerayla Tara"
         },
-        "compat_hidden_note": "Uyum skoru gizli - görmek için bir profil oluşturun.",
         "ingredients_full": {
             "cta": "Tüm içindekiler",
             "title": "Tüm İçindekiler",
@@ -524,7 +523,34 @@
             "compare": "Karşılaştır",
             "rescan": "Tekrar Çek"
         },
-        "detailedHeading": "Detaylı analiz"
+        "detailedHeading": "Detaylı analiz",
+        "level": {
+            "hazardous": "Çok zayıf",
+            "poor": "Zayıf",
+            "average": "Orta",
+            "good": "İyi",
+            "excellent": "Çok iyi"
+        },
+        "hero": {
+            "nutrition": "Beslenme",
+            "ingredient": "İçerik",
+            "estimated": "tahmini",
+            "unknown": "bilinmiyor",
+            "add_table": "Besin tablosunu ekle",
+            "add_table_sub": "Puan ölçülmüş değerlerle kesinleşir",
+            "reading": "Tablo okunuyor",
+            "pick_title": "Besin tablosu",
+            "pick_message": "Paketteki besin değerleri tablosunun fotoğrafını ekle. Bu sonuç yeniden hesaplanır.",
+            "pick_camera": "Fotoğraf çek",
+            "pick_gallery": "Galeriden seç",
+            "table_added": "Besin tablosu eklendi, puan güncellendi.",
+            "table_partial": "Tablo eklendi. Bazı değerler okunamadığı için beslenme bölümü hâlâ kısmen tahmini.",
+            "table_unreadable": "Besin tablosu okunamadı. Tablonun tamamı net görünecek şekilde yeniden dene.",
+            "table_serving_unknown": "Tablo porsiyon başına verilmiş ve porsiyon gramı okunamadı. 100 g sütunu görünecek şekilde çek.",
+            "table_inconsistent": "Okunan değerler birbiriyle tutmuyor. Tabloyu daha yakından ve net çek.",
+            "table_error": "Tablo işlenemedi. Bağlantını kontrol edip yeniden dene.",
+            "camera_denied": "Kamera izni verilmedi. Ayarlardan izin verebilir ya da galeriden seçebilirsin."
+        }
     },
     "common": {
         "suitable": "UYGUN",
@@ -888,7 +914,7 @@
             },
             "scan": {
                 "title": "İçindekileri çek",
-                "desc": "Paketteki içindekiler listesinin fotoğrafını çek. Katkıları işaretler, güvenlik puanını hesaplar."
+                "desc": "Paketteki içindekiler listesinin fotoğrafını çek. Katkıları işaretler, ürün puanını hesaplar."
             },
             "profile": {
                 "title": "Sana göre puan",
@@ -905,8 +931,8 @@
         },
         "result": {
             "score": {
-                "title": "Güvenlik puanı",
-                "desc": "100 üzerinden. Katkılar, işlenme düzeyi, şeker, tuz ve yağ hesaba katılır. Profilin varsa yanında uyum puanı da çıkar."
+                "title": "Ürün puanı",
+                "desc": "100 üzerinden tek puan. Bir bölümü besin değerlerinden, bir bölümü içindekilerden gelir. Altındaki iki çubuk bu iki bölümü gösterir."
             },
             "summary": {
                 "title": "Kısa hüküm",
@@ -1113,8 +1139,9 @@
             "no_additives": "Katkı maddesi içermiyor.",
             "whole_grain": "Ana içeriği tam tahıl.",
             "fruit_veg": "Meyve, sebze ve baklagil oranı yaklaşık %{{v}}.",
-            "estimated": "Besin tablosu okunamadı: ürün puanı tahmini değerlerle hesaplandı.",
-            "no_nutrition": "Besin tablosu okunamadı: beslenme niteliği hesaplanamadı."
+            "added_sugar_first": "İlk içerik eklenmiş şeker: {{items}}.",
+            "added_sugar": "Eklenmiş şeker içeriyor: {{items}}.",
+            "no_added_sugar": "Eklenmiş şeker ve tatlandırıcı yok."
         },
         "chip": {
             "satisfied": "UYGUN",
@@ -1137,7 +1164,10 @@
             "sweetener": "Yapay tatlandırıcı.",
             "processed_meat": "İşlenmiş et.",
             "hydrogenated": "Kısmen hidrojenize yağ: trans yağ kaynağı.",
-            "none": "Bu içerik için bir bulgu yok."
+            "none": "Bu içerik için bir bulgu yok.",
+            "stevia": "Stevia: bitkiden elde edilen tatlandırıcı. Yapay değildir, ama saflaştırılmış bir katkıdır (E960).",
+            "polyol": "Şeker alkolü (poliol): şeker yerine kullanılan tatlandırıcı.",
+            "upf_marker": "Ultra işlenmiş ürün işareti: ev mutfağında kullanılmayan türden bir bileşen."
         },
         "score": {
             "title": "Puan nasıl hesaplandı",
@@ -1158,7 +1188,7 @@
             "base": "Beslenme puanı",
             "nova": "İşlenmişlik (NOVA {{group}})",
             "additives": "Katkı riski ({{items}})",
-            "trans": "Trans yağ",
+            "trans": "Trans yağ kaynağı",
             "final": "Ürün puanı",
             "present": "var",
             "source_off": "Besin değerleri: OpenFoodFacts kaydı (100 {{unit}}).",
@@ -1172,7 +1202,22 @@
             "legacy": "Bu kayıt eski yöntemle puanlandı, döküm yok. Yeniden tarayın.",
             "supplement": "Takviyeler 100 gram üzerinden puanlanmaz. Günlük doz birkaç gramdır, besin puanı bu ürünü anlatmaz.",
             "supplement_evidence": "Etikette: {{text}}",
-            "supplement_override": "Ürün türü inceleme sonrası düzeltildi."
+            "supplement_override": "Ürün türü inceleme sonrası düzeltildi.",
+            "formula": "Ürün puanı iki bölümün ağırlıklı ortalamasıdır: beslenme niteliği %{{n}}, içerik kalitesi %{{i}}.",
+            "nutrition_title": "Beslenme niteliği",
+            "ingredient_title": "İçerik kalitesi",
+            "nutrition_sub": "100 {{unit}} ürünün besin değerlerinden. Nutri-Score {{grade}}.",
+            "nutrition_estimated": "Paketteki besin tablosu okunmadı. Bu bölüm içindekilere göre tahmin edildi ve Nutri-Score sınıfının orta puanını aldı.",
+            "nutrition_none": "Besin tablosu yok ve tahmin de yapılamadı. Beslenme niteliği hesaplanamadı.",
+            "add_table": "Besin tablosunu ekle",
+            "add_table_hint": "Tabloyu eklersen bu bölüm ölçülmüş değerlerle yeniden hesaplanır.",
+            "ingredient_sub": "İçindekiler listesinden. 100 puandan başlar, aşağıdaki bulgular düşer.",
+            "ingredient_clean": "İçindekilerde puan düşüren bir bulgu yok.",
+            "processing_3": "İşlenmiş gıda (NOVA 3)",
+            "processing_4": "Ultra işlenmiş (NOVA 4)",
+            "processing_unknown": "İşlenme düzeyi belirlenemedi",
+            "added_sugar": "Eklenmiş şeker ({{position}}. sırada)",
+            "weighted": "{{label}} (%{{w}})"
         },
         "statements": {
             "contains": "Etikette beyan edilen alerjenler: {{items}}",

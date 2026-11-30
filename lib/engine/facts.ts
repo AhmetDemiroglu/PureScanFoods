@@ -8,7 +8,7 @@ import {
 import {
     INGREDIENT_TAGS, ORIGINS, PRODUCT_CATEGORIES,
     type IngredientFact, type IngredientTag, type NsGroup, type NutrientKey, type NutrientSource,
-    type NutritionFacts, type Origin, type Per100, type ProductCategory, type ProductFacts, type QualityNote,
+    type NutrientValue, type NutritionFacts, type Origin, type Per100, type ProductCategory, type ProductFacts, type QualityNote,
 } from "./types";
 import { allergensFromOffTags, allergensFromText, parseStatements, tagsFromText, UPF_MARKER_TERMS } from "./lexicon";
 import { fold, hasTerm } from "./text";
@@ -209,6 +209,45 @@ function buildNutrition(ai: any, off: any, isBeverage: boolean, quality: Quality
     return { basis, per100, servingGrams, servingLabel, servingUnresolved, inconsistent };
 }
 
+/* ───────────── Sonradan eklenen besin tablosu ───────────── */
+const NUTRITION_NOTES: QualityNote[] = ["nutrition_missing", "nutrition_estimated", "nutrition_serving_unknown", "nutrition_inconsistent"];
+
+export type TableApplyResult =
+    | { ok: true; facts: ProductFacts }
+    | { ok: false; reason: "unreadable" | "serving_unknown" | "inconsistent" };
+
+/**
+ * Kullanıcının sonradan çektiği besin tablosunu AYNI sonuca işler: içerikler, beyanlar ve NOVA değişmez, yalnız besin
+ * değerleri ölçülmüş olur. Tablo okunamadıysa, porsiyon tabanlı olup gramı bilinmiyorsa ya da değerler birbiriyle
+ * tutarsızsa sonuç değişmez ve nedeni döner. `nf` analiz şemasındaki `nutrition_facts` biçimindedir.
+ */
+export function applyNutritionTable(f: ProductFacts, nf: any): TableApplyResult {
+    if (!nf || typeof nf !== "object" || nf.table_visible === false) return { ok: false, reason: "unreadable" };
+    const table = readAiTable(nf);
+    if (Object.values(table).filter((v) => v != null).length < 3) return { ok: false, reason: "unreadable" };
+
+    const servingLabel = str(nf.serving_size) || f.nutrition.servingLabel;
+    const servingGrams = nonNeg(nf.serving_grams) ?? parseServingGrams(nf.serving_size) ?? f.nutrition.servingGrams;
+    const basis = str(nf.basis);
+    let measured: RawNutrition;
+    if (basis === "per_100g" || basis === "per_100ml") measured = table;
+    else if (basis === "per_serving" && servingGrams) measured = scale(table, 100 / servingGrams);
+    else return { ok: false, reason: "serving_unknown" };
+    if (!nutritionConsistent(measured)) return { ok: false, reason: "inconsistent" };
+
+    // Tabloda olmayan değerler için eldeki tahmin kalır, tablodaki değerler ölçülmüş olarak üstüne yazılır.
+    const per100: Per100 = {};
+    for (const [k, v] of Object.entries(f.nutrition.per100) as [NutrientKey, NutrientValue | undefined][]) {
+        if (v) per100[k] = v;
+    }
+    Object.assign(per100, toPer100(measured, "label"));
+    const nutrition: NutritionFacts = {
+        basis: f.nutrition.basis, per100, servingGrams: servingGrams ?? null, servingLabel: servingLabel || null,
+        servingUnresolved: false, inconsistent: false,
+    };
+    return { ok: true, facts: { ...f, nutrition, quality: f.quality.filter((q) => !NUTRITION_NOTES.includes(q)) } };
+}
+
 /* ───────────── Ürün türü ───────────── */
 function categoryFromOff(tags: unknown): ProductCategory | null {
     const t = arr(tags).map((x) => String(x).toLowerCase());
@@ -264,6 +303,44 @@ export function upfMarkers(ingredients: IngredientFact[], additives: string[], f
     for (const t of UPF_MARKER_TERMS) if (hasTerm(ft, t)) out.push(t);
     return Array.from(new Set(out));
 }
+export type MarkerClass = "sweetener" | "colorant" | "emulsifier" | "flavoring" | "industrial";
+const CLASS_TAGS: Record<Exclude<MarkerClass, "flavoring">, IngredientTag[]> = {
+    sweetener: ["sweetener_artificial", "sweetener_polyol", "stevia"],
+    colorant: ["colorant"],
+    emulsifier: ["emulsifier"],
+    industrial: ["maltodextrin", "modified_starch", "protein_isolate"],
+};
+const ADDITIVE_CLASS: Record<string, MarkerClass> = {
+    sweetener: "sweetener", colorant: "colorant", emulsifier: "emulsifier", flavor_enhancer: "industrial",
+};
+
+/**
+ * Ultra işlenmişlik işaretlerini SINIF sınıf döndürür (her sınıf bir kez, dayandığı içerik adlarıyla).
+ * Sınıf sayısı içerik kalitesindeki işlenmişlik cezasını kademelendirir. Kaynak yine yalnız sözlük, katkı
+ * veritabanı ve içerik metnidir. Aroma (yapay olduğu yazmıyorsa) başka bir sınıf varsa sayılır, tek başına sayılmaz.
+ */
+export function upfMarkerClasses(ingredients: IngredientFact[], additives: string[], fullText: string): { cls: MarkerClass; evidence: string[] }[] {
+    const found = new Map<MarkerClass, Set<string>>();
+    const add = (cls: MarkerClass, name: string) => { if (!found.has(cls)) found.set(cls, new Set()); found.get(cls)!.add(name); };
+    const weakFlavor: string[] = [];
+    for (const i of ingredients) {
+        const dict = tagsFromText(i.tech, i.name);
+        for (const [cls, tags] of Object.entries(CLASS_TAGS) as [Exclude<MarkerClass, "flavoring">, IngredientTag[]][]) {
+            if (dict.some((t) => tags.includes(t))) add(cls, i.name);
+        }
+        if (ARTIFICIAL_FLAVOR_TERMS.some((term) => hasTerm(fold(`${i.tech} ${i.name}`), term))) add("flavoring", i.name);
+        else if (dict.includes("flavoring")) weakFlavor.push(i.name);
+    }
+    for (const c of additives) {
+        const cls = ADDITIVE_CLASS[String(getAdditiveInfo(c)?.category)];
+        if (cls && !found.has(cls)) add(cls, c);
+    }
+    const ft = fold(fullText);
+    for (const t of UPF_MARKER_TERMS) if (hasTerm(ft, t)) add("industrial", t);
+    if (found.size > 0) for (const n of weakFlavor) add("flavoring", n);
+    return Array.from(found.entries()).map(([cls, set]) => ({ cls, evidence: Array.from(set).slice(0, 3) }));
+}
+
 const hasUpfMarker = (ingredients: IngredientFact[], additives: string[], fullText: string): boolean =>
     upfMarkers(ingredients, additives, fullText).length > 0;
 
@@ -288,6 +365,14 @@ function isNutBased(ingredients: IngredientFact[]): boolean {
 }
 
 /* ───────────── İçerikler ───────────── */
+/**
+ * "Yapay tatlandırıcı" etiketi yalnız sözlükten gelir. Yapay zeka stevialı ya da poliollü tatlandırıcıya da bu etiketi
+ * verebiliyordu (2026-11-30: "Stevialı tatlandırıcı" yapay sayıldı). Stevia bitkiden elde edilir, yapay değildir.
+ */
+function normalizeTags(tags: IngredientTag[], dictTags: IngredientTag[]): IngredientTag[] {
+    return dictTags.includes("sweetener_artificial") ? tags : tags.filter((t) => t !== "sweetener_artificial");
+}
+
 function buildIngredients(ai: any): IngredientFact[] {
     const list = arr(ai?.details?.ingredients);
     return list.map((raw: any, index: number) => {
@@ -300,7 +385,7 @@ function buildIngredients(ai: any): IngredientFact[] {
         const origin = ORIGIN_SET.has(str(raw?.origin)) ? (str(raw.origin) as Origin) : "unknown";
         const parentRaw = num(raw?.parent_index);
         const parent = parentRaw != null && parentRaw >= 0 && parentRaw < list.length && parentRaw !== index ? parentRaw : null;
-        const tags = uniq([...aiTags, ...dictTags]);
+        const tags = normalizeTags(uniq([...aiTags, ...dictTags]), dictTags);
         if (tags.some((t) => ["added_sugar", "dried_fruit", "refined_grain", "whole_grain", "starch", "maltodextrin", "modified_starch", "fruit_juice"].includes(t)) && !tags.includes("carb_dense")) {
             tags.push("carb_dense");
         }
@@ -509,7 +594,11 @@ export function factsOf(data: any): ProductFacts {
         const nsGroup = stored.category === "general" ? (isNutBased(stored.ingredients) ? "fat_nut" : "general") : stored.nsGroup;
         // Takviye kararı da güncel kuralla yeniden verilir. Firebase'deki tarama belgesinin override alanı kuralın yerine geçer.
         const supplement = detectSupplement({ ...stored, statements: stored.statements || { contains: [], mayContain: [], raw: [] } }, overrideOf(data));
-        return { ...stored, nova, nsGroup, supplement };
+        const ingredients = stored.ingredients.map((i) => {
+            const fixed = normalizeTags(i.tags, tagsFromText(i.tech, i.name));
+            return fixed.length === i.tags.length ? i : { ...i, tags: fixed };
+        });
+        return { ...stored, ingredients, nova, nsGroup, supplement };
     }
     const legacy = migrateLegacy(data);
     const override = overrideOf(data);

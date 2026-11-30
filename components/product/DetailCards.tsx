@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import { View, StyleSheet, TouchableOpacity, LayoutAnimation, Platform, UIManager } from "react-native";
 import { Text } from "../ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import { getAdditiveInfo } from "../../constants/additives";
 import FullIngredientsSheet from "./FullIngredientsSheet";
 import { getScoreColor, formatScore } from "../../lib/scoreLevel";
-import type { NsComponent, ProductScore } from "../../lib/engine";
+import type { IngredientQualityItem, NsComponent, ProductScore } from "../../lib/engine";
 
 if (Platform.OS === 'android') {
     if (UIManager.setLayoutAnimationEnabledExperimental) {
@@ -28,9 +28,14 @@ interface DetailCardsProps {
     statements?: { contains: string[]; mayContain: string[] };
     /** "g" ya da "ml": besin değerlerinin 100 birimlik tabanı. */
     unit?: string;
+    /** Besin tablosu okunmadıysa dökümdeki "Besin tablosunu ekle" bağlantısı bunu çağırır. */
+    onAddTable?: () => void;
+    tableBusy?: boolean;
+    /** Dışarıdan bir kartı açmak için: `n` her değiştiğinde `key` kartı açılır. */
+    focusSection?: { key: string; n: number };
 }
 
-export default function DetailCards({ data, additives, score, ingredientNotes, statements, unit = "g" }: DetailCardsProps) {
+export default function DetailCards({ data, additives, score, ingredientNotes, statements, unit = "g", onAddTable, tableBusy = false, focusSection }: DetailCardsProps) {
     const { t } = useTranslation();
     const router = useRouter();
     const { colors, isDark } = useTheme();
@@ -40,14 +45,31 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
     const [expandedSection, setExpandedSection] = useState<string | null>("ingredients");
     const [showFullIngredients, setShowFullIngredients] = useState(false);
     const [selectedIng, setSelectedIng] = useState<number | null>(null);
+    useEffect(() => {
+        if (!focusSection || focusSection.n === 0) return;
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        setExpandedSection(focusSection.key);
+    }, [focusSection?.n]);
 
     // Döküm satırı: bileşenin girdisi ve aldığı puan. Sayılar motordan gelir, burada hesap yapılmaz.
     const round1 = (v: number) => Math.round(v * 10) / 10;
+    // Besin tablosu okunmadıysa değerler tahmindir: başlarına "~" konur, ölçülmüş gibi görünmez.
+    const approx = score?.confidence === "estimated" ? "~" : "";
     const componentValue = (c: NsComponent): string => {
         if (c.key === "sweetener") return c.value ? t("engine.score.present") : "-";
-        if (c.key === "energy" || c.key === "satEnergy") return `${Math.round(c.value / 4.184)} kcal`;
-        if (c.key === "fruitVeg" || c.key === "satRatio") return `%${Math.round(c.value)}`;
-        return `${round1(c.value)} g`;
+        if (c.key === "energy" || c.key === "satEnergy") return `${approx}${Math.round(c.value / 4.184)} kcal`;
+        if (c.key === "fruitVeg" || c.key === "satRatio") return `${approx}%${Math.round(c.value)}`;
+        return `${approx}${round1(c.value)} g`;
+    };
+    // İçerik kalitesinden puan düşüren bulgunun satır metni.
+    const itemLabel = (it: IngredientQualityItem): string => {
+        const list = it.evidence.length ? `: ${it.evidence.join(", ")}` : "";
+        if (it.key === "processing") {
+            return (it.nova === 4 ? t("engine.score.processing_4") : it.nova === 3 ? t("engine.score.processing_3") : t("engine.score.processing_unknown")) + list;
+        }
+        if (it.key === "addedSugar") return t("engine.score.added_sugar", { position: it.position ?? 1 }) + list;
+        if (it.key === "additives") return t("engine.score.additives", { items: it.evidence.join(", ") });
+        return t("engine.score.trans") + list;
     };
     const renderComponent = (c: NsComponent, i: number) => {
         const active = c.counted && c.points > 0;
@@ -128,44 +150,92 @@ export default function DetailCards({ data, additives, score, ingredientNotes, s
                                         <Text style={[styles.infoDesc, { marginTop: 6 }]}>{t("engine.score.supplement_override")}</Text>
                                     )}
                                 </View>
-                            ) : score.nutriscore && score.parts.nutrition != null ? (
+                            ) : score.confidence === "legacy" ? (
+                                <View style={styles.infoBox}>
+                                    <Text style={styles.infoDesc}>{t("engine.score.legacy")}</Text>
+                                </View>
+                            ) : (
                                 <>
+                                    <Text style={[styles.infoDesc, { marginTop: 12 }]}>
+                                        {t("engine.score.formula", { n: Math.round(score.weights.nutrition * 100), i: Math.round(score.weights.ingredient * 100) })}
+                                    </Text>
+
+                                    {/* 1. BESLENME NİTELİĞİ */}
                                     <View style={styles.infoBox}>
-                                        <Text upper style={styles.infoLabel}>{t("engine.score.nutrition", { grade: score.nutriscore.grade })}</Text>
-                                        <Text style={styles.infoDesc}>{t(`engine.score.source_${score.dataSource}`, { unit })}</Text>
-                                        {score.nutriscore.group !== "general" && score.nutriscore.group !== "water" && (
+                                        <View style={styles.partHead}>
+                                            <Text upper style={styles.infoLabel}>{t("engine.score.nutrition_title")}</Text>
+                                            <Text style={[styles.partValue, { color: getScoreColor(score.parts.nutrition) }]}>{formatScore(score.parts.nutrition)}</Text>
+                                        </View>
+                                        {score.nutriscore ? (
+                                            <Text style={styles.infoDesc}>{t("engine.score.nutrition_sub", { unit, grade: score.nutriscore.grade })}</Text>
+                                        ) : null}
+                                        <Text style={styles.infoDesc}>
+                                            {score.confidence === "estimated"
+                                                ? t("engine.score.nutrition_estimated")
+                                                : score.confidence === "unknown"
+                                                    ? t("engine.score.nutrition_none")
+                                                    : t(`engine.score.source_${score.dataSource}`, { unit })}
+                                        </Text>
+                                        {score.nutriscore && score.nutriscore.group !== "general" && score.nutriscore.group !== "water" && (
                                             <Text style={styles.infoDesc}>{t(`engine.score.group_${score.nutriscore.group}`)}</Text>
                                         )}
+                                        {!!onAddTable && (score.confidence === "estimated" || score.confidence === "unknown") && (
+                                            <>
+                                                <TouchableOpacity style={styles.fullIngBtn} onPress={onAddTable} disabled={tableBusy} activeOpacity={0.7}>
+                                                    <Ionicons name="camera-outline" size={15} color={colors.primary} />
+                                                    <Text style={styles.fullIngBtnText}>{tableBusy ? t("results.hero.reading") : t("engine.score.add_table")}</Text>
+                                                </TouchableOpacity>
+                                                <Text style={[styles.infoDesc, { marginTop: 4 }]}>{t("engine.score.add_table_hint")}</Text>
+                                            </>
+                                        )}
                                     </View>
-                                    {score.nutriscore.components.some((c) => c.kind === "neg") && (
+                                    {score.nutriscore && score.nutriscore.components.some((c) => c.kind === "neg") && (
                                         <>
                                             <Text upper style={[styles.subTitle, { color: colors.error }]}>{t("engine.score.minus")}</Text>
                                             {score.nutriscore.components.filter((c) => c.kind === "neg").map(renderComponent)}
                                             <View style={{ height: 12 }} />
                                             <Text upper style={[styles.subTitle, { color: colors.success }]}>{t("engine.score.plus")}</Text>
                                             {score.nutriscore.components.filter((c) => c.kind === "pos").map(renderComponent)}
-                                            <View style={styles.divider} />
                                         </>
                                     )}
-                                    <View style={styles.scoreRow}>
-                                        <Text style={[styles.scoreLabel, { flex: 1 }]}>{t("engine.score.base")}</Text>
-                                        <Text style={[styles.scorePoints, { color: colors.gray[600] }]}>{score.parts.nutrition}</Text>
-                                    </View>
-                                    {score.nova != null && renderAdjust(
-                                        t("engine.score.nova", { group: score.nova }) + (score.novaMarkers?.length ? `: ${score.novaMarkers.join(", ")}` : ""),
-                                        score.parts.nova, "nova")}
-                                    {score.parts.additives !== 0 && renderAdjust(t("engine.score.additives", { items: [...score.hazardous, ...score.caution].join(", ") }), score.parts.additives, "additives")}
-                                    {score.parts.transFat !== 0 && renderAdjust(t("engine.score.trans"), score.parts.transFat, "trans")}
                                     <View style={styles.divider} />
+
+                                    {/* 2. İÇERİK KALİTESİ */}
+                                    <View style={[styles.infoBox, { marginTop: 0 }]}>
+                                        <View style={styles.partHead}>
+                                            <Text upper style={styles.infoLabel}>{t("engine.score.ingredient_title")}</Text>
+                                            <Text style={[styles.partValue, { color: getScoreColor(score.parts.ingredient) }]}>{formatScore(score.parts.ingredient)}</Text>
+                                        </View>
+                                        <Text style={styles.infoDesc}>{t("engine.score.ingredient_sub")}</Text>
+                                    </View>
+                                    {score.ingredient.items.length === 0 ? (
+                                        <View style={styles.bulletRow}>
+                                            <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+                                            <Text style={styles.bulletText}>{t("engine.score.ingredient_clean")}</Text>
+                                        </View>
+                                    ) : (
+                                        score.ingredient.items.map((it) => renderAdjust(itemLabel(it), it.points, it.key))
+                                    )}
+                                    <View style={styles.divider} />
+
+                                    {/* SONUÇ: iki bölümün ağırlıklı ortalaması */}
+                                    <View style={styles.scoreRow}>
+                                        <Text style={[styles.scoreLabel, { flex: 1 }]}>
+                                            {t("engine.score.weighted", { label: t("engine.score.nutrition_title"), w: Math.round(score.weights.nutrition * 100) })}
+                                        </Text>
+                                        <Text style={[styles.scorePoints, { color: colors.gray[600] }]}>{formatScore(score.parts.nutrition)}</Text>
+                                    </View>
+                                    <View style={styles.scoreRow}>
+                                        <Text style={[styles.scoreLabel, { flex: 1 }]}>
+                                            {t("engine.score.weighted", { label: t("engine.score.ingredient_title"), w: Math.round(score.weights.ingredient * 100) })}
+                                        </Text>
+                                        <Text style={[styles.scorePoints, { color: colors.gray[600] }]}>{formatScore(score.parts.ingredient)}</Text>
+                                    </View>
                                     <View style={styles.scoreRow}>
                                         <Text style={[styles.scoreLabel, { flex: 1, fontWeight: '800', color: colors.secondary }]}>{t("engine.score.final")}</Text>
                                         <Text style={[styles.scorePoints, { fontSize: 15, color: getScoreColor(score.score) }]}>{formatScore(score.score)}/100</Text>
                                     </View>
                                 </>
-                            ) : (
-                                <View style={styles.infoBox}>
-                                    <Text style={styles.infoDesc}>{t(score.confidence === "legacy" ? "engine.score.legacy" : "engine.score.source_none")}</Text>
-                                </View>
                             )}
                         </View>
                     )}
@@ -405,6 +475,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontWeight: '600',
     },
     tagSelected: { borderWidth: 2 },
+    partHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+    partValue: { fontSize: 17, fontWeight: '800' },
     scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
     scoreLabel: { flex: 1.3, fontSize: 13, color: colors.gray[600] },
     scoreValue: { flex: 1, fontSize: 12, color: colors.gray[500], textAlign: 'right' },

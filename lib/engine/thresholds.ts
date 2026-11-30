@@ -2,7 +2,8 @@
 // Kaynaklı sayı değiştirilmeden önce kaynak yeniden okunur. Tasarım seçimi değişirse testler güncellenir.
 
 /** Motor sürümü. Kayıtlara yazılır; eski kayıtlar okunurken buna göre geçiş yapılır. */
-export const ENGINE_VERSION = 4;
+// 5 (2026-11-30): ürün puanı beslenme + içerik kalitesi ağırlıklı ortalaması oldu. Kayıtlı facts (v >= 4) aynen okunur.
+export const ENGINE_VERSION = 5;
 
 /* ───────────── Birim dönüşümleri ───────────── */
 // AB 1169/2011 Ek I madde 11: tuz = sodyum x 2,5.
@@ -83,9 +84,22 @@ export const SOUTHAMPTON_COLOURS = ["E102", "E104", "E110", "E122", "E124", "E12
 export const CLASS_BANDS: Record<"A" | "B" | "C" | "D" | "E", [number, number]> = {
     A: [80, 100], B: [60, 79], C: [40, 59], D: [20, 39], E: [5, 19],
 };
-// İşlenmişlik düzeltmesi (TASARIM SEÇİMİ). NOVA 4 ile sağlık sonuçları ilişkisi güçlü ama
-// sınıflandırmanın tekrarlanabilirliği orta düzeyde (PubMed 35730561, 40655201): tavan değil küçük düzeltme.
-export const NOVA_ADJUST: Record<1 | 2 | 3 | 4, number> = { 1: 0, 2: 0, 3: -4, 4: -10 };
+// Ürün puanı iki bileşenin ağırlıklı ortalamasıdır (TASARIM SEÇİMİ, 2026-11-30):
+//   beslenme niteliği (Nutri-Score, 100 g'ın besin yoğunluğu) + içerik kalitesi (içindekiler listesinin kendisi).
+// Gerekçe: Nutri-Score tek başına şekerle tatlandırılmış sütlü çikolata ile hurmalı katkısız çikolatayı ayırmıyor
+// (ikisi de E). İçerik listesi ise her taramada elde olan ve kodla okunan tek veri. Benzer ağırlık örneği: Yuka
+// (beslenme %60, katkılar %30, organik %10).
+export const SCORE_WEIGHTS = { nutrition: 0.6, ingredient: 0.4 };
+// İçerik kalitesi 100'den başlar, aşağıdaki bulgular düşer. Her bulgu yalnız bir kez sayılır.
+// İşlenmişlik (TASARIM SEÇİMİ). NOVA 4 ile sağlık sonuçları ilişkisi güçlü ama sınıflandırmanın tekrarlanabilirliği
+// orta düzeyde (PubMed 35730561, 40655201). Bu yüzden NOVA 4 tek bir işaretle en ağır cezayı almaz: işaret sınıfı
+// sayısıyla kademelenir (tatlandırıcı, renklendirici, emülgatör, aroma, endüstriyel bileşen).
+export const PROCESSING_PENALTY = { nova3: 10, nova4Base: 20, perExtraMarker: 8, max: 40, unknown: 10 };
+// Eklenmiş (serbest) şeker: DSÖ 2015 kılavuzu serbest şekeri toplam şekerden ayırır (meyvenin kendi şekeri serbest
+// şeker değildir). Nutri-Score toplam şekere bakar. Ceza içindekiler sırasına ya da basılı orana göredir (TASARIM SEÇİMİ).
+// Sıra hesabında su sayılmaz (içecekte şeker sudan sonra gelir ama asıl bileşendir). Ürünün tamamı eklenmiş şekerse
+// (toz şeker, bal, şurup) en ağır ceza uygulanır: içerik listesi "temiz" diye orta puana çıkamaz.
+export const ADDED_SUGAR_PENALTY = { only: 60, first: 35, top3: 15, later: 8, percentHigh: 25, percentMid: 10 };
 // Katkı riski (TASARIM SEÇİMİ, katkı kademesi constants/additives.ts + additiveEvidence.ts).
 export const ADDITIVE_PENALTY = { hazardous: 15, hazardousMax: 30, caution: 5, cautionMax: 15 };
 // Kısmen hidrojenize yağ (trans yağ kaynağı). AB 2019/649 trans yağı yağın 100 gramında 2 g ile sınırlar.

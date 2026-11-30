@@ -1,5 +1,7 @@
 // Puan halkası. Yay UI thread'de (reanimated) dolar, ortadaki sayı aynı sürede sayarak yükselir.
 // Renkler tek kaynaktan (lib/scoreLevel.ts). Props önceki sürümle aynı.
+// variant="dial" (sonuç ekranının tek puan kadranı): iz beş renkli dilime bölünür (ölçeğin kendisi görünür),
+// dolgunun ucunda parlayan bir düğme durur, sayının altında düzey adı (caption) yazar. Varsayılan görünüm değişmez.
 import React, { useEffect, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from "react-native-svg";
@@ -27,7 +29,16 @@ interface ScoreRingProps {
   showOutOf?: boolean;
   /** Sayı yerine ortada kısa bir ad (ör. takviyede "Takviye"). Verilirse puan gösterilmez, halka gri iz kalır. */
   centerLabel?: string;
+  /** "dial": dilimli iz, uç düğmesi ve hale. Varsayılan "ring" eski görünümdür. */
+  variant?: "ring" | "dial";
+  /** Yalnız dial: sayının altındaki kısa düzey adı ("Orta", "İyi"). */
+  caption?: string;
 }
+
+/** Dilimli izde her dilimin temsil ettiği puan bandının orta değeri (renk için). */
+const BAND_MIDS = [10, 30, 50, 70, 90];
+/** Dilimler arası görünen boşluk (px). */
+const SEGMENT_GAP = 4;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const DURATION = 1200;
@@ -63,6 +74,8 @@ export default function ScoreRing({
   arcDegrees = 360,
   showOutOf = false,
   centerLabel,
+  variant = "ring",
+  caption,
 }: ScoreRingProps) {
   const { colors, isDark } = useTheme();
   const reduce = useReducedMotion();
@@ -71,7 +84,9 @@ export default function ScoreRing({
 
   const [gradStart, gradEnd] = getScoreGradient(unknown ? null : safe);
   const mainColor = getScoreColor(unknown ? null : safe);
-  const radius = (size - strokeWidth) / 2;
+  const isDial = variant === "dial";
+  // Dial: hale ve uç düğmesi yaydan 5 px dışarı taşar; çizim alanından kırpılmasın diye yay o kadar içeride durur.
+  const radius = (size - strokeWidth - (isDial ? 10 : 0)) / 2;
   const circumference = 2 * Math.PI * radius;
   const gradientId = `grad_${type}`;
 
@@ -80,7 +95,20 @@ export default function ScoreRing({
   const gapLen = circumference - arcLen;
   // Boşluk altta ortalanır: SVG 0° = saat 3. 240° için dönüş 150.
   const arcRotation = isPartial ? 90 + (360 - arcDegrees) / 2 : -90;
-  const fullLen = isPartial ? arcLen : circumference;
+  // Dial: yuvarlak uçlar yayın dışına taşmasın diye dolgu yarım kalınlık içeriden başlar ve o kadar erken biter.
+  const capAngle = isDial ? ((strokeWidth / 2) / circumference) * 360 : 0;
+  const fillRotation = arcRotation + capAngle;
+  const fullLen = isDial ? Math.max(0, arcLen - strokeWidth) : isPartial ? arcLen : circumference;
+  const sweepDegrees = isDial ? Math.max(0, arcDegrees - 2 * capAngle) : arcDegrees;
+  const segLen = arcLen / BAND_MIDS.length;
+  const segDash = Math.max(1, segLen - strokeWidth - SEGMENT_GAP);
+  const segAngle = arcDegrees / BAND_MIDS.length;
+  const segOffsetAngle = ((strokeWidth / 2 + SEGMENT_GAP / 2) / circumference) * 360;
+  const knobSize = strokeWidth + 10;
+  // Dial: yayın alt boşluğu kutunun altında boş yer bırakır; etiket o boşluğa, yay uçlarının arasına çekilir.
+  const dialTrim = isDial && arcDegrees > 180 && isPartial
+    ? Math.max(0, size / 2 - (radius * Math.cos((((360 - arcDegrees) / 2) * Math.PI) / 180) + knobSize / 2) - 4)
+    : 0;
 
   const progress = useSharedValue(reduce ? safe : 0);
   const scale = useSharedValue(reduce ? 1 : 0.9);
@@ -104,14 +132,23 @@ export default function ScoreRing({
     const fill = (progress.value / 100) * fullLen;
     return { strokeDasharray: [fill, circumference - fill] };
   });
+  const glowProps = useAnimatedProps(() => {
+    const fill = (progress.value / 100) * fullLen;
+    return { strokeDasharray: [fill, circumference - fill] };
+  });
   const wrapStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }));
+  // Uç düğmesi: halkayla aynı merkezde dönen bir katmanın sağ kenarında durur, katman dönünce yay boyunca ilerler.
+  const knobStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${fillRotation + (progress.value / 100) * sweepDegrees}deg` }],
+  }));
 
   const shown = useCountUp(safe, !reduce);
-  const numberSize = Math.round(size * 0.29);
+  // Dial: sayı biraz büyür ve içerik yukarı alınır (üstte boşluk kalmasın), "/100" sayıdan açık durur.
+  const numberSize = Math.round(size * (isDial ? 0.31 : 0.29));
 
   return (
     <Animated.View style={[styles.container, wrapStyle]}>
-      <View style={[styles.ringOuter, { width: size, height: size }]}>
+      <View style={[styles.ringOuter, { width: size, height: size, marginBottom: -dialTrim }]}>
         <Svg width={size} height={size} style={styles.svg}>
           <Defs>
             <SvgGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -120,19 +157,56 @@ export default function ScoreRing({
             </SvgGradient>
           </Defs>
 
-          {/* İz (gri arka yay) */}
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke={isDark ? "rgba(255,255,255,0.08)" : "rgba(42,31,24,0.07)"}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeDasharray={isPartial ? `${arcLen} ${gapLen}` : undefined}
-            strokeDashoffset={0}
-            transform={`rotate(${arcRotation}, ${size / 2}, ${size / 2})`}
-          />
+          {isDial ? (
+            // İz: beş dilim, her biri kendi puan bandının rengiyle (puan bilinmiyorsa gri).
+            BAND_MIDS.map((mid, i) => (
+              <Circle
+                key={mid}
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                fill="none"
+                stroke={unknown ? (isDark ? "rgba(255,255,255,0.10)" : "rgba(42,31,24,0.08)") : getScoreColor(mid)}
+                strokeOpacity={unknown ? 1 : isDark ? 0.26 : 0.2}
+                strokeWidth={strokeWidth}
+                strokeLinecap="round"
+                strokeDasharray={`${segDash} ${circumference}`}
+                strokeDashoffset={0}
+                transform={`rotate(${arcRotation + i * segAngle + segOffsetAngle}, ${size / 2}, ${size / 2})`}
+              />
+            ))
+          ) : (
+            /* İz (gri arka yay) */
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              stroke={isDark ? "rgba(255,255,255,0.08)" : "rgba(42,31,24,0.07)"}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeDasharray={isPartial ? `${arcLen} ${gapLen}` : undefined}
+              strokeDashoffset={0}
+              transform={`rotate(${arcRotation}, ${size / 2}, ${size / 2})`}
+            />
+          )}
+
+          {/* Hale: dolgunun arkasında aynı yay, daha geniş ve saydam (yalnız dial). */}
+          {isDial && !unknown && (
+            <AnimatedCircle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              stroke={mainColor}
+              strokeOpacity={isDark ? 0.28 : 0.18}
+              strokeWidth={strokeWidth + 10}
+              strokeLinecap="round"
+              animatedProps={glowProps}
+              strokeDashoffset={0}
+              transform={`rotate(${fillRotation}, ${size / 2}, ${size / 2})`}
+            />
+          )}
 
           {/* Dolgu */}
           <AnimatedCircle
@@ -145,11 +219,31 @@ export default function ScoreRing({
             strokeLinecap="round"
             animatedProps={arcProps}
             strokeDashoffset={0}
-            transform={`rotate(${arcRotation}, ${size / 2}, ${size / 2})`}
+            transform={`rotate(${fillRotation}, ${size / 2}, ${size / 2})`}
           />
         </Svg>
 
-        <View style={styles.centerContent}>
+        {isDial && !unknown && (
+          <Animated.View pointerEvents="none" style={[styles.knobLayer, { width: size, height: size }, knobStyle]}>
+            <View
+              style={[
+                styles.knob,
+                {
+                  width: knobSize,
+                  height: knobSize,
+                  borderRadius: knobSize / 2,
+                  left: size / 2 + radius - knobSize / 2,
+                  top: size / 2 - knobSize / 2,
+                  borderColor: mainColor,
+                  shadowColor: mainColor,
+                  backgroundColor: isDark ? "#1C1612" : "#FFFFFF",
+                },
+              ]}
+            />
+          </Animated.View>
+        )}
+
+        <View style={[styles.centerContent, isDial && { transform: [{ translateY: -Math.round(size * 0.035) }] }]}>
           {centerLabel ? (
             <Text
               variant="display"
@@ -170,9 +264,16 @@ export default function ScoreRing({
             </Text>
           )}
           {showOutOf && !unknown && (
-            <Text style={[styles.outOf, { color: colors.gray[400] }]} maxFontSizeMultiplier={1.1}>
+            <Text style={[styles.outOf, isDial && styles.outOfDial, { color: colors.gray[400] }]} maxFontSizeMultiplier={1.1}>
               /100
             </Text>
+          )}
+          {isDial && !!caption && !unknown && (
+            <View style={[styles.captionPill, { backgroundColor: mainColor + (isDark ? "33" : "1F") }]}>
+              <Text style={[styles.captionText, { color: mainColor }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+                {caption}
+              </Text>
+            </View>
           )}
         </View>
       </View>
@@ -214,6 +315,34 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.2,
     marginTop: -2,
+  },
+  outOfDial: {
+    fontSize: 12,
+    marginTop: 4,
+  },
+  knobLayer: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+  },
+  knob: {
+    position: "absolute",
+    borderWidth: 4,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.55,
+    shadowRadius: 7,
+    elevation: 4,
+  },
+  captionPill: {
+    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  captionText: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
   label: {
     fontSize: 10,

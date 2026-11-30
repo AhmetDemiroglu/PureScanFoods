@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import { View, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Modal, Pressable, PanResponder, Animated, GestureResponderEvent, Linking, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
+import { View, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Modal, Pressable, PanResponder, Animated, GestureResponderEvent, Linking, NativeSyntheticEvent, NativeScrollEvent, Alert } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
 import GlassSurface from "../components/ui/GlassSurface";
@@ -13,7 +13,8 @@ import { AppColors } from "../constants/colors";
 import { Ionicons } from "@expo/vector-icons";
 import { getDietDefinition } from "../lib/diets";
 import { getAllergenDefinition, AllergenType } from "../lib/allergens";
-import ScoreRing from "../components/ui/ScoreRing";
+import ScoreHero from "../components/product/ScoreHero";
+import * as ImagePicker from "expo-image-picker";
 import { useIsFocused } from "@react-navigation/native";
 import { useTour, useTourScroll, useTourTarget } from "../components/tour/TourContext";
 import { RESULT_TOUR } from "../components/tour/tours";
@@ -25,10 +26,12 @@ import { useGuru } from "../context/GuruContext";
 import ComparePickerSheet from "../components/product/ComparePickerSheet";
 import { useTheme } from "../context/ThemeContext";
 import { useUser } from "../context/UserContext";
-import { buildDecision, factsOf, legacyFields, ENGINE_VERSION, type Decision, type FamilyMemberRef, type MemberReport, type ProductFacts, type RuleResult } from "../lib/engine";
+import { buildDecision, factsOf, legacyFields, applyNutritionTable, ENGINE_VERSION, type Decision, type FamilyMemberRef, type MemberReport, type ProductFacts, type RuleResult } from "../lib/engine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { saveScanResultToDB } from "../lib/firestore";
+import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
+import { readNutritionTable } from "../lib/nutritionTableReader";
+import { registerScanUpdate } from "../lib/scanHistory";
 import { uploadImage } from "../lib/storageHelper";
 import { useAuth } from "../context/AuthContext";
 import { incrementScanCount } from "../lib/firestore";
@@ -106,6 +109,14 @@ export default function ProductResultScreen() {
     const { user, deviceId, userProfile, isPremium } = useAuth();
     const [showNutriInfo, setShowNutriInfo] = useState(false);
     const [showFeedback, setShowFeedback] = useState(false);
+    // Sonradan eklenen besin tablosu: aynı sonuç güncellenir, yeni tarama sayılmaz.
+    const [tableBusy, setTableBusy] = useState(false);
+    const [tableMessage, setTableMessage] = useState<{ text: string; ok: boolean } | null>(null);
+    const [tableRev, setTableRev] = useState(0);
+    const tableAttemptsRef = useRef(0);
+    const pendingTableSaveRef = useRef<Parameters<typeof updateScanAnalysis>[2] | null>(null);
+    const [focusSection, setFocusSection] = useState<{ key: string; n: number } | undefined>(undefined);
+    const detailYRef = useRef(0);
 
     const insets = useSafeAreaInsets();
     const params = useLocalSearchParams();
@@ -350,6 +361,89 @@ export default function ProductResultScreen() {
         saveScan();
     }, [user, data, params.viewMode]);
 
+    // Tablo eklenince güncel sonuç aynı tarama belgesine yazılır. İlk kayıt henüz bitmediyse kimlik gelince yazılır.
+    useEffect(() => {
+        const scanId = savedScanId || (data as any)?.scanId;
+        const pending = pendingTableSaveRef.current;
+        if (!user || !scanId || !pending) return;
+        pendingTableSaveRef.current = null;
+        registerScanUpdate(scanId, pending);
+        updateScanAnalysis(user.uid, scanId, pending);
+    }, [savedScanId, tableRev, user]);
+
+    const MAX_TABLE_ATTEMPTS = 5;
+    const readTableFrom = async (from: "camera" | "gallery") => {
+        if (!data || tableBusy) return;
+        try {
+            let picked: ImagePicker.ImagePickerResult;
+            if (from === "camera") {
+                const perm = await ImagePicker.requestCameraPermissionsAsync();
+                if (!perm.granted) {
+                    setTableMessage({ text: t("results.hero.camera_denied"), ok: false });
+                    return;
+                }
+                picked = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
+            } else {
+                picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+            }
+            const asset = picked.canceled ? null : picked.assets?.[0];
+            if (!asset?.uri) return;
+
+            setTableBusy(true);
+            setTableMessage(null);
+            tableAttemptsRef.current += 1;
+            const nf = await readNutritionTable({ uri: asset.uri, width: asset.width, height: asset.height });
+            const applied = applyNutritionTable(factsOf(data), nf);
+            if (!applied.ok) {
+                haptics.warning();
+                setTableMessage({ text: t(`results.hero.table_${applied.reason}`), ok: false });
+                return;
+            }
+            const nextDecision = buildDecision(applied.facts, memberRefs(familyMembers, profilesData), t);
+            const legacy = legacyFields(applied.facts, nextDecision);
+            // Ekran, tüketim görseli ve asistan aynı veriyi okur: sonuç nesnesi yerinde güncellenir.
+            // Eski alanlar (besin değerleri, şeker, rozetler) da tarama anındaki gibi yeniden doldurulur.
+            Object.assign(data, legacy, { facts: applied.facts, engineVersion: ENGINE_VERSION });
+            pendingTableSaveRef.current = {
+                score: nextDecision.product.score,
+                verdict: nextDecision.owner && nextDecision.owner.status !== "none" ? nextDecision.owner.title : "",
+                badges: legacy.badges,
+                miniData: JSON.stringify({
+                    product: data.product,
+                    details: data.details,
+                    ...legacy,
+                    composition: data.composition,
+                    facts: applied.facts,
+                    engineVersion: ENGINE_VERSION,
+                }),
+            };
+            const measured = nextDecision.product.confidence === "measured";
+            haptics.success();
+            setTableMessage({ text: t(measured ? "results.hero.table_added" : "results.hero.table_partial"), ok: measured });
+            setTableRev((r) => r + 1);
+        } catch (e) {
+            console.error("Nutrition table read failed:", e);
+            setTableMessage({ text: t("results.hero.table_error"), ok: false });
+        } finally {
+            setTableBusy(false);
+        }
+    };
+    const handleAddTable = () => {
+        if (tableBusy) return;
+        haptics.selection();
+        Alert.alert(t("results.hero.pick_title"), t("results.hero.pick_message"), [
+            { text: t("results.hero.pick_camera"), onPress: () => readTableFrom("camera") },
+            { text: t("results.hero.pick_gallery"), onPress: () => readTableFrom("gallery") },
+            { text: t("common.cancel"), style: "cancel" },
+        ]);
+    };
+    // Kadranın altındaki bölüm çubukları "Puan nasıl hesaplandı" kartını açar ve oraya kaydırır.
+    const openBreakdown = () => {
+        haptics.selection();
+        setFocusSection((p) => ({ key: "score", n: (p?.n ?? 0) + 1 }));
+        tourScroll.ref.current?.scrollTo({ y: Math.max(0, detailYRef.current - insets.top - 12), animated: true });
+    };
+
     const handleRescan = () => {
         TempStore.clear();
         router.replace({ pathname: "/", params: { autoStart: "true" } });
@@ -476,15 +570,16 @@ export default function ProductResultScreen() {
     const productScore = decision.product.score;
     // Takviye edici gıda: halkada sayı yerine "Takviye" (lib/engine/supplement.ts).
     const isSupplement = decision.product.kind === "supplement";
+    // Deneme sınırı: okunamayan tabloyu sınırsız kez göndermek yapay zeka maliyeti üretir.
+    const canAddTable = !isSupplement && tableAttemptsRef.current < MAX_TABLE_ATTEMPTS;
     const displayScore = ownerReport?.score ?? null;
     const displayVerdict = ownerReport?.title || t("results.analysis.status.uncertain");
     const displaySummary = ownerReport?.summary || "";
     const scoreColor = mainHasProfile ? (displayScore != null ? getScoreColor(displayScore) : (ownerReport?.color || colors.gray[500])) : colors.gray[500];
 
-    // Halkaların altındaki tek not satırı: veri güveni ve kaynak notları.
+    // Kadranın altındaki not satırı: kayıt ve kaynak notları. "Tahmini" bilgisi kadranın kendi bölümünde durur.
     const QUALITY_NOTE_KEYS = ["off_stale", "off_other_country", "nutrition_serving_unknown", "nutrition_inconsistent"];
     const resultNotes: string[] = [];
-    if (decision.product.confidence === "estimated") resultNotes.push(t("engine.note.estimated"));
     if (decision.product.confidence === "legacy" || decision.quality.includes("legacy")) resultNotes.push(t("engine.note.legacy"));
     for (const q of decision.quality) if (QUALITY_NOTE_KEYS.includes(q)) resultNotes.push(t(`engine.note.${q}`));
 
@@ -610,33 +705,16 @@ export default function ProductResultScreen() {
                         })}
                     </ScrollView>
 
-                    {/* Score Display: profil varsa iki ring, yoksa tek güvenlik skoru + sade not */}
-                    <View {...scoreTarget} style={[styles.scoreZone, !mainHasProfile && styles.scoreZoneSingle]}>
-                        <ScoreRing
-                            score={productScore}
-                            centerLabel={isSupplement ? t("results.ring.supplement") : undefined}
-                            label={t("results.ring.safety", { defaultValue: isTr ? 'Güvenlik Skoru' : isEs ? 'Seguridad' : 'Safety Score' })}
-                            size={130}
-                            strokeWidth={10}
-                            type="safety"
-                            arcDegrees={240}
-                            showOutOf
+                    {/* Tek puan: ürün puanı kadranı ve onu oluşturan iki bölüm. Kişisel uyum aşağıda, aile bölümünde. */}
+                    <View {...scoreTarget} style={styles.scoreZone}>
+                        <ScoreHero
+                            product={decision.product}
+                            tableBusy={tableBusy}
+                            tableMessage={tableMessage}
+                            onAddTable={canAddTable ? handleAddTable : undefined}
+                            onOpenBreakdown={openBreakdown}
                         />
-                        {mainHasProfile && (
-                            <ScoreRing
-                                score={displayScore}
-                                label={t("results.ring.compat", { defaultValue: isTr ? 'Uyum Skoru' : isEs ? 'Compatibilidad' : 'Compatibility' })}
-                                size={130}
-                                strokeWidth={10}
-                                type="compatibility"
-                                arcDegrees={240}
-                                showOutOf
-                            />
-                        )}
                     </View>
-                    {!mainHasProfile && (
-                        <Text style={styles.compatHiddenNote}>{t("results.compat_hidden_note")}</Text>
-                    )}
                     {resultNotes.length > 0 && (
                         <Text style={styles.compatHiddenNote}>{resultNotes.join(" ")}</Text>
                     )}
@@ -725,7 +803,7 @@ export default function ProductResultScreen() {
                 </View>
 
                 {/* Detailed Analysis */}
-                <View {...detailsTarget} style={styles.detailZone}>
+                <View {...detailsTarget} style={styles.detailZone} onLayout={(e) => { detailYRef.current = e.nativeEvent.layout.y; }}>
                     <Text variant="display" style={styles.sectionTitle} numberOfLines={1}>{t("results.detailedHeading", { defaultValue: "Detaylı analiz" })}</Text>
                     <DetailCards
                         data={cardData}
@@ -737,6 +815,9 @@ export default function ProductResultScreen() {
                             mayContain: facts.statements.mayContain.map((a) => t(`allergens.${a}`)),
                         }}
                         unit={facts.nutrition.basis === "per100ml" ? "ml" : "g"}
+                        onAddTable={canAddTable ? handleAddTable : undefined}
+                        tableBusy={tableBusy}
+                        focusSection={focusSection}
                     />
                 </View>
 
@@ -1112,18 +1193,13 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     badgeNonFood: { backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2' },
     badgeText: { fontSize: 11, fontWeight: '700' as const, letterSpacing: 0.2 },
 
-    // ── Score Zone (two gauge rings) ──
+    // ── Score Zone (tek kadran) ──
     scoreZone: {
-        flexDirection: 'row' as const,
-        justifyContent: 'space-around' as const,
-        alignItems: 'flex-start' as const,
-        paddingVertical: 14,
+        paddingTop: 16,
+        paddingBottom: 16,
         marginBottom: 16,
         borderTopWidth: 1, borderBottomWidth: 1,
         borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-    },
-    scoreZoneSingle: {
-        justifyContent: 'center' as const,
     },
     compatHiddenNote: {
         fontSize: 12,

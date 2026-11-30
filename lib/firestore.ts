@@ -525,6 +525,20 @@ export const updateScanGeneratedImage = async (uid: string, scanId: string, url:
     }
 };
 
+// Sonradan eklenen besin tablosuyla güncellenen sonucu aynı tarama belgesine yazar (yeni kayıt açılmaz).
+export const updateScanAnalysis = async (
+    uid: string,
+    scanId: string,
+    update: Pick<ScanResult, "score" | "verdict" | "badges" | "miniData">,
+) => {
+    if (!uid || !scanId) return;
+    try {
+        await updateDoc(doc(db, "users", uid, "scans", scanId), update);
+    } catch (error) {
+        console.error("Error updating scan analysis (continuing):", error);
+    }
+};
+
 // Geçmişi Getir
 export const getScanHistoryFromDB = async (uid: string, lastDoc: any = null, limitCount = 15) => {
     try {

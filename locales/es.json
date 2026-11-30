@@ -507,7 +507,6 @@
             "body": "Algunos campos del producto provienen de OpenFoodFacts. Si ves datos incompletos o incorrectos, escanea la etiqueta con tu cámara para un análisis completo de IA.",
             "cta": "Escanear con Cámara"
         },
-        "compat_hidden_note": "Puntuación de compatibilidad oculta - crea un perfil para verla.",
         "ingredients_full": {
             "cta": "Ingredientes completos",
             "title": "Ingredientes Completos",
@@ -524,7 +523,34 @@
             "compare": "Comparar",
             "rescan": "Repetir"
         },
-        "detailedHeading": "Análisis detallado"
+        "detailedHeading": "Análisis detallado",
+        "level": {
+            "hazardous": "Muy bajo",
+            "poor": "Bajo",
+            "average": "Medio",
+            "good": "Bueno",
+            "excellent": "Muy bueno"
+        },
+        "hero": {
+            "nutrition": "Nutrición",
+            "ingredient": "Ingredientes",
+            "estimated": "estimado",
+            "unknown": "desconocido",
+            "add_table": "Añadir la tabla nutricional",
+            "add_table_sub": "La puntuación se vuelve exacta con valores medidos",
+            "reading": "Leyendo la tabla",
+            "pick_title": "Tabla nutricional",
+            "pick_message": "Añade una foto de la tabla nutricional del envase. Este resultado se recalculará.",
+            "pick_camera": "Hacer una foto",
+            "pick_gallery": "Elegir de la galería",
+            "table_added": "Tabla nutricional añadida, puntuación actualizada.",
+            "table_partial": "Tabla añadida. No se leyeron algunos valores, así que la parte nutricional sigue siendo en parte estimada.",
+            "table_unreadable": "No se pudo leer la tabla nutricional. Inténtalo de nuevo con toda la tabla bien visible.",
+            "table_serving_unknown": "La tabla es por porción y no se leyó el tamaño de la porción. Incluye la columna por 100 g.",
+            "table_inconsistent": "Los valores leídos no cuadran. Haz una foto más cercana y nítida de la tabla.",
+            "table_error": "No se pudo procesar la tabla. Revisa tu conexión e inténtalo de nuevo.",
+            "camera_denied": "No se concedió el permiso de cámara. Puedes permitirlo en Ajustes o elegir de la galería."
+        }
     },
     "common": {
         "suitable": "ADECUADO",
@@ -905,8 +931,8 @@
         },
         "result": {
             "score": {
-                "title": "Puntuación de seguridad",
-                "desc": "Sobre 100. Se tienen en cuenta aditivos, procesamiento, azúcar, sal y grasa. Con perfil, aparece también la compatibilidad."
+                "title": "Puntuación del producto",
+                "desc": "Una sola puntuación sobre 100. Una parte viene de los valores nutricionales y otra de los ingredientes. Las dos barras de abajo muestran ambas partes."
             },
             "summary": {
                 "title": "Veredicto",
@@ -1113,8 +1139,9 @@
             "no_additives": "Sin aditivos.",
             "whole_grain": "El ingrediente principal es integral.",
             "fruit_veg": "Frutas, verduras y legumbres aproximadamente {{v}}%.",
-            "estimated": "No se pudo leer la tabla nutricional: la puntuación usa valores estimados.",
-            "no_nutrition": "No se pudo leer la tabla nutricional: no se pudo calcular la calidad nutricional."
+            "added_sugar_first": "El primer ingrediente es azúcar añadido: {{items}}.",
+            "added_sugar": "Contiene azúcar añadido: {{items}}.",
+            "no_added_sugar": "Sin azúcar añadido ni edulcorantes."
         },
         "chip": {
             "satisfied": "APTO",
@@ -1137,7 +1164,10 @@
             "sweetener": "Edulcorante artificial.",
             "processed_meat": "Carne procesada.",
             "hydrogenated": "Grasa parcialmente hidrogenada: fuente de grasa trans.",
-            "none": "Sin hallazgos para este ingrediente."
+            "none": "Sin hallazgos para este ingrediente.",
+            "stevia": "Stevia: edulcorante obtenido de una planta. No es artificial, pero es un aditivo purificado (E960).",
+            "polyol": "Polialcohol: edulcorante que sustituye al azúcar.",
+            "upf_marker": "Marcador de producto ultraprocesado: un ingrediente que no se usa en la cocina de casa."
         },
         "score": {
             "title": "Cómo se calculó la puntuación",
@@ -1158,7 +1188,7 @@
             "base": "Puntuación nutricional",
             "nova": "Procesamiento (NOVA {{group}})",
             "additives": "Riesgo de aditivos ({{items}})",
-            "trans": "Grasa trans",
+            "trans": "Fuente de grasa trans",
             "final": "Puntuación del producto",
             "present": "sí",
             "source_off": "Valores nutricionales: registro de OpenFoodFacts (por 100 {{unit}}).",
@@ -1172,7 +1202,22 @@
             "legacy": "Este registro se puntuó con el método anterior, sin desglose. Vuelve a escanear.",
             "supplement": "Los complementos no se puntúan por 100 gramos. La dosis diaria es de pocos gramos, así que una puntuación nutricional no describe este producto.",
             "supplement_evidence": "En la etiqueta: {{text}}",
-            "supplement_override": "El tipo de producto se corrigió tras la revisión."
+            "supplement_override": "El tipo de producto se corrigió tras la revisión.",
+            "formula": "La puntuación es la media ponderada de dos partes: calidad nutricional {{n}}%, calidad de los ingredientes {{i}}%.",
+            "nutrition_title": "Calidad nutricional",
+            "ingredient_title": "Calidad de los ingredientes",
+            "nutrition_sub": "A partir de los valores nutricionales de 100 {{unit}}. Nutri-Score {{grade}}.",
+            "nutrition_estimated": "No se leyó la tabla nutricional del envase. Esta parte se estimó a partir de los ingredientes y tomó la puntuación media de su clase Nutri-Score.",
+            "nutrition_none": "No hay tabla nutricional y no se pudo estimar. No se calculó la calidad nutricional.",
+            "add_table": "Añadir la tabla nutricional",
+            "add_table_hint": "Si añades la tabla, esta parte se recalcula con valores medidos.",
+            "ingredient_sub": "A partir de la lista de ingredientes. Empieza en 100 y los hallazgos de abajo la reducen.",
+            "ingredient_clean": "Nada en los ingredientes baja la puntuación.",
+            "processing_3": "Alimento procesado (NOVA 3)",
+            "processing_4": "Ultraprocesado (NOVA 4)",
+            "processing_unknown": "No se pudo determinar el nivel de procesamiento",
+            "added_sugar": "Azúcar añadido (posición {{position}})",
+            "weighted": "{{label}} ({{w}}%)"
         },
         "statements": {
             "contains": "Alérgenos declarados en la etiqueta: {{items}}",

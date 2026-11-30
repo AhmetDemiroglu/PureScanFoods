@@ -507,7 +507,6 @@
             "body": "Some product fields are provided by OpenFoodFacts. If data looks missing or incorrect, scan the ingredient label with your camera for a full AI analysis.",
             "cta": "Scan with Camera"
         },
-        "compat_hidden_note": "Compatibility score hidden - set a profile to see it.",
         "ingredients_full": {
             "cta": "Full ingredients",
             "title": "Full Ingredients",
@@ -524,7 +523,34 @@
             "compare": "Compare",
             "rescan": "Rescan"
         },
-        "detailedHeading": "Detailed analysis"
+        "detailedHeading": "Detailed analysis",
+        "level": {
+            "hazardous": "Very poor",
+            "poor": "Poor",
+            "average": "Fair",
+            "good": "Good",
+            "excellent": "Very good"
+        },
+        "hero": {
+            "nutrition": "Nutrition",
+            "ingredient": "Ingredients",
+            "estimated": "estimated",
+            "unknown": "unknown",
+            "add_table": "Add the nutrition table",
+            "add_table_sub": "The score becomes exact with measured values",
+            "reading": "Reading the table",
+            "pick_title": "Nutrition table",
+            "pick_message": "Add a photo of the nutrition table on the package. This result will be recalculated.",
+            "pick_camera": "Take a photo",
+            "pick_gallery": "Choose from gallery",
+            "table_added": "Nutrition table added, score updated.",
+            "table_partial": "Table added. Some values could not be read, so the nutrition part is still partly estimated.",
+            "table_unreadable": "The nutrition table could not be read. Try again with the whole table clearly visible.",
+            "table_serving_unknown": "The table is per serving and the serving size could not be read. Include the per 100 g column.",
+            "table_inconsistent": "The values read do not add up. Take a closer, sharper photo of the table.",
+            "table_error": "The table could not be processed. Check your connection and try again.",
+            "camera_denied": "Camera permission was not granted. You can allow it in Settings or choose from the gallery."
+        }
     },
     "common": {
         "suitable": "SUITABLE",
@@ -888,7 +914,7 @@
             },
             "scan": {
                 "title": "Snap the ingredients",
-                "desc": "Take a photo of the ingredient list on the pack. Additives are flagged and a safety score is calculated."
+                "desc": "Take a photo of the ingredient list on the pack. Additives are flagged and a product score is calculated."
             },
             "profile": {
                 "title": "Scores made for you",
@@ -905,8 +931,8 @@
         },
         "result": {
             "score": {
-                "title": "Safety score",
-                "desc": "Out of 100. Additives, processing level, sugar, salt and fat are counted. With a profile, a compatibility score appears next to it."
+                "title": "Product score",
+                "desc": "One score out of 100. Part comes from the nutrition values, part from the ingredients. The two bars below show the two parts."
             },
             "summary": {
                 "title": "Quick verdict",
@@ -1113,8 +1139,9 @@
             "no_additives": "No additives.",
             "whole_grain": "Main ingredient is whole grain.",
             "fruit_veg": "Fruit, vegetables and legumes about {{v}}%.",
-            "estimated": "The nutrition table could not be read: the product score uses estimated values.",
-            "no_nutrition": "The nutrition table could not be read: nutritional quality could not be calculated."
+            "added_sugar_first": "The first ingredient is added sugar: {{items}}.",
+            "added_sugar": "Contains added sugar: {{items}}.",
+            "no_added_sugar": "No added sugar or sweetener."
         },
         "chip": {
             "satisfied": "SUITABLE",
@@ -1137,7 +1164,10 @@
             "sweetener": "Artificial sweetener.",
             "processed_meat": "Processed meat.",
             "hydrogenated": "Partially hydrogenated fat: a source of trans fat.",
-            "none": "No finding for this ingredient."
+            "none": "No finding for this ingredient.",
+            "stevia": "Stevia: a sweetener obtained from a plant. Not artificial, but a purified additive (E960).",
+            "polyol": "Sugar alcohol (polyol): a sweetener used in place of sugar.",
+            "upf_marker": "Marker of an ultra-processed product: an ingredient not used in home cooking."
         },
         "score": {
             "title": "How the score was calculated",
@@ -1158,7 +1188,7 @@
             "base": "Nutrition score",
             "nova": "Processing (NOVA {{group}})",
             "additives": "Additive risk ({{items}})",
-            "trans": "Trans fat",
+            "trans": "Source of trans fat",
             "final": "Product score",
             "present": "present",
             "source_off": "Nutrition values: OpenFoodFacts record (per 100 {{unit}}).",
@@ -1172,7 +1202,22 @@
             "legacy": "This record was scored with the old method, no breakdown. Scan again.",
             "supplement": "Supplements are not scored per 100 grams. The daily dose is a few grams, so a nutrition score does not describe this product.",
             "supplement_evidence": "On the label: {{text}}",
-            "supplement_override": "The product type was corrected after review."
+            "supplement_override": "The product type was corrected after review.",
+            "formula": "The product score is a weighted average of two parts: nutritional quality {{n}}%, ingredient quality {{i}}%.",
+            "nutrition_title": "Nutritional quality",
+            "ingredient_title": "Ingredient quality",
+            "nutrition_sub": "From the nutrition values of 100 {{unit}}. Nutri-Score {{grade}}.",
+            "nutrition_estimated": "The nutrition table on the package was not read. This part was estimated from the ingredients and took the middle score of its Nutri-Score class.",
+            "nutrition_none": "There is no nutrition table and no estimate could be made. Nutritional quality could not be calculated.",
+            "add_table": "Add the nutrition table",
+            "add_table_hint": "If you add the table, this part is recalculated with measured values.",
+            "ingredient_sub": "From the ingredient list. Starts at 100, the findings below lower it.",
+            "ingredient_clean": "Nothing in the ingredients lowers the score.",
+            "processing_3": "Processed food (NOVA 3)",
+            "processing_4": "Ultra-processed (NOVA 4)",
+            "processing_unknown": "Processing level could not be determined",
+            "added_sugar": "Added sugar (position {{position}})",
+            "weighted": "{{label}} ({{w}}%)"
         },
         "statements": {
             "contains": "Allergens declared on the label: {{items}}",
