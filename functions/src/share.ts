@@ -146,14 +146,14 @@ export function esc(v: unknown): string {
         .replace(/'/g, "&#39;");
 }
 
-type Level = "hazardous" | "poor" | "average" | "good" | "excellent" | "unknown";
-const levelOf = (s: number | null): Level =>
+export type Level = "hazardous" | "poor" | "average" | "good" | "excellent" | "unknown";
+export const levelOf = (s: number | null): Level =>
     s == null ? "unknown" : s >= 80 ? "excellent" : s >= 60 ? "good" : s >= 40 ? "average" : s >= 20 ? "poor" : "hazardous";
-const COLOR: Record<Level, string> = {
+export const COLOR: Record<Level, string> = {
     excellent: "#10B981", good: "#65A30D", average: "#F59E0B", poor: "#EA580C", hazardous: "#EF4444", unknown: "#94A3B8",
 };
 
-const T: Record<ShareLang, Record<string, string>> = {
+export const T: Record<ShareLang, Record<string, string>> = {
     tr: {
         score: "Ürün puanı", nutrition: "Beslenme", ingredient: "İçerik", estimated: "tahmini", unknown: "bilinmiyor",
         supplement: "Takviye", supplement_note: "Takviye edici gıdalar puanlanmaz.",
@@ -167,6 +167,7 @@ const T: Record<ShareLang, Record<string, string>> = {
         desc_plain: "İçindekiler ve ürün analizi PureScan Foods'ta.",
         missing_title: "Bu paylaşım bulunamadı", missing_body: "Bağlantı hatalı ya da kaldırılmış olabilir.",
         home: "PureScan Foods'u incele",
+        card_tag: "Etiketi tara, içindekileri ve ürün puanını gör",
     },
     en: {
         score: "Product score", nutrition: "Nutrition", ingredient: "Ingredients", estimated: "estimated", unknown: "unknown",
@@ -181,6 +182,7 @@ const T: Record<ShareLang, Record<string, string>> = {
         desc_plain: "Ingredients and product analysis on PureScan Foods.",
         missing_title: "This share was not found", missing_body: "The link may be wrong or may have been removed.",
         home: "See PureScan Foods",
+        card_tag: "Scan the label, see the ingredients and the score",
     },
     es: {
         score: "Puntuación", nutrition: "Nutrición", ingredient: "Ingredientes", estimated: "estimado", unknown: "desconocido",
@@ -195,6 +197,7 @@ const T: Record<ShareLang, Record<string, string>> = {
         desc_plain: "Ingredientes y análisis del producto en PureScan Foods.",
         missing_title: "No se encontró este contenido", missing_body: "El enlace puede ser incorrecto o haberse eliminado.",
         home: "Ver PureScan Foods",
+        card_tag: "Escanea la etiqueta, mira ingredientes y puntuación",
     },
 };
 
@@ -235,16 +238,24 @@ li:before{content:"";position:absolute;left:2px;top:12px;width:7px;height:7px;bo
 .fine{font-size:12px;color:#8A8178;text-align:center;margin:22px 6px 0}
 `;
 
-/** Puan kadranı: uygulamadaki ile aynı geometri (250 derece yay, beş renkli dilim). */
-function dialSvg(s: number | null, centerLabel: string, levelLabel: string): string {
-    const size = 204, sw = 15, arc = 250;
+export const DIAL_W = 204;
+export const DIAL_H = 196;
+
+/**
+ * Puan kadranının çizimi (sarmalayıcı <svg> olmadan): uygulamadaki ile aynı geometri (250 derece yay, beş renkli dilim).
+ * Web sayfası tarayıcının yazı tiplerini, paylaşım kartı (shareCard.ts) sunucuya gömülü yazı tiplerini verir.
+ */
+export function dialMarkup(s: number | null, centerLabel: string, levelLabel: string, font: { serif: string; serifWeight: number; sans?: string }): string {
+    const size = DIAL_W, sw = 15, arc = 250;
     const r = (size - sw - 10) / 2, C = 2 * Math.PI * r, c = size / 2;
     const arcLen = (arc / 360) * C, rot = 90 + (360 - arc) / 2;
     const capA = ((sw / 2) / C) * 360, fr = rot + capA, full = arcLen - sw, sweep = arc - 2 * capA;
     const segLen = arcLen / 5, segDash = segLen - sw - 4, segA = arc / 5, segOff = ((sw / 2 + 2) / C) * 360;
     const color = COLOR[levelOf(s)];
     const n = (v: number) => v.toFixed(2);
-    let out = `<svg class="dial" viewBox="0 0 ${size} 196" role="img" aria-label="${esc(centerLabel)}">`;
+    const serif = `font-family="${font.serif}" font-weight="${font.serifWeight}"`;
+    const sans = font.sans ? ` font-family="${font.sans}"` : "";
+    let out = "";
     [10, 30, 50, 70, 90].forEach((mid, i) => {
         const col = s == null ? "#2A1F18" : COLOR[levelOf(mid)];
         out += `<circle cx="${c}" cy="${c}" r="${n(r)}" fill="none" stroke="${col}" stroke-opacity="${s == null ? 0.08 : 0.2}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${n(segDash)} ${n(C)}" transform="rotate(${n(rot + i * segA + segOff)} ${c} ${c})"/>`;
@@ -255,17 +266,28 @@ function dialSvg(s: number | null, centerLabel: string, levelLabel: string): str
         out += `<circle cx="${c}" cy="${c}" r="${n(r)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${n(fill)} ${n(C - fill)}" transform="rotate(${n(fr)} ${c} ${c})"/>`;
         const ka = ((fr + (s / 100) * sweep) * Math.PI) / 180;
         out += `<circle cx="${n(c + r * Math.cos(ka))}" cy="${n(c + r * Math.sin(ka))}" r="10.5" fill="#fff" stroke="${color}" stroke-width="4"/>`;
-        out += `<text x="${c}" y="94" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="62" font-weight="700" fill="${color}">${s}</text>`;
-        out += `<text x="${c}" y="122" text-anchor="middle" font-size="12" font-weight="600" fill="#A39A90">/100</text>`;
+        out += `<text x="${c}" y="94" text-anchor="middle" ${serif} font-size="62" fill="${color}">${s}</text>`;
+        out += `<text x="${c}" y="122" text-anchor="middle"${sans} font-size="12" font-weight="600" fill="#A39A90">/100</text>`;
         out += `<rect x="${c - 44}" y="132" width="88" height="24" rx="12" fill="${color}" fill-opacity="0.13"/>`;
-        out += `<text x="${c}" y="148.5" text-anchor="middle" font-size="12" font-weight="800" fill="${color}">${esc(levelLabel)}</text>`;
+        out += `<text x="${c}" y="148.5" text-anchor="middle"${sans} font-size="12" font-weight="800" fill="${color}">${esc(levelLabel)}</text>`;
     } else {
-        out += `<text x="${c}" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="30" font-weight="700" fill="#6B5F55">${esc(centerLabel)}</text>`;
+        out += `<text x="${c}" y="112" text-anchor="middle" ${serif} font-size="30" fill="#6B5F55">${esc(centerLabel)}</text>`;
     }
-    return out + "</svg>";
+    return out;
 }
 
-function head(lang: ShareLang, title: string, desc: string, url: string | null, appArgument: string | null): string {
+function dialSvg(s: number | null, centerLabel: string, levelLabel: string): string {
+    return `<svg class="dial" viewBox="0 0 ${DIAL_W} ${DIAL_H}" role="img" aria-label="${esc(centerLabel)}">`
+        + dialMarkup(s, centerLabel, levelLabel, { serif: "Georgia,'Times New Roman',serif", serifWeight: 700 })
+        + "</svg>";
+}
+
+/** Bağlantı önizlemesinde (WhatsApp, X, iMessage) görünen kartın adresi. `v` kart tasarımı değişince artırılır. */
+export const CARD_VERSION = 1;
+export const shareCardUrl = (code: string): string => `${SHARE_ORIGIN}/og/${code}.png?v=${CARD_VERSION}`;
+
+function head(lang: ShareLang, title: string, desc: string, url: string | null, appArgument: string | null, card?: { url: string; alt: string }): string {
+    const image = card?.url ?? `${SHARE_ORIGIN}/og.png`;
     return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -278,11 +300,17 @@ function head(lang: ShareLang, title: string, desc: string, url: string | null, 
 <meta property="og:site_name" content="PureScan Foods">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${SHARE_ORIGIN}/og.png">
+<meta property="og:locale" content="${lang === "tr" ? "tr_TR" : lang === "es" ? "es_ES" : "en_US"}">
+<meta property="og:image" content="${esc(image)}">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+${card ? `<meta property="og:image:alt" content="${esc(card.alt)}">` : ""}
 ${url ? `<meta property="og:url" content="${esc(url)}">\n<link rel="canonical" href="${esc(url)}">` : ""}
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="${esc(image)}">
 <meta name="apple-itunes-app" content="app-id=${APP_STORE_ID}${appArgument ? `, app-argument=${esc(appArgument)}` : ""}">
 <meta name="theme-color" content="#FFFAF5">
 <link rel="icon" href="/icon.png">
@@ -332,7 +360,8 @@ export function renderSharePage(doc: ShareDoc, code: string): string {
         + `<a class="btn ghost" href="${APP_STORE_URL}">${esc(t.ios)}</a>`
         + `<a class="btn ghost" href="${PLAY_URL}">${esc(t.android)}</a>`
         + `</div><p class="fine">${esc(t.note)}</p></div></body></html>`;
-    return head(doc.lang, title, desc, url, url) + body;
+    const alt = s.score != null ? `${name}: ${t.score} ${s.score}/100` : name;
+    return head(doc.lang, title, desc, url, url, { url: shareCardUrl(code), alt }) + body;
 }
 
 /** Bulunamayan paylaşım: tarayıcının diline göre. */

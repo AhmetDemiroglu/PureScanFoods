@@ -70,6 +70,13 @@
         }
       },
       {
+        "source": "/og/**",
+        "function": {
+          "functionId": "share",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "/api/share/**",
         "function": {
           "functionId": "share",

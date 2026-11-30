@@ -3,13 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PureScan Foods</title>
-<meta name="description" content="Scan a food label, see the ingredients and the product score.">
+<title>PureScan Foods: scan food labels, see ingredients and a product score</title>
+<meta name="description" content="Scan a food label or a barcode. PureScan Foods lists the ingredients and additives, gives the product a score out of 100 and checks it against your family's diets and allergies.">
+<link rel="canonical" href="https://purescan-foods.web.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PureScan Foods">
-<meta property="og:title" content="PureScan Foods">
-<meta property="og:description" content="Scan a food label, see the ingredients and the product score.">
+<meta property="og:url" content="https://purescan-foods.web.app/">
+<meta property="og:title" content="PureScan Foods: scan food labels, see ingredients and a product score">
+<meta property="og:description" content="Scan a food label or a barcode. See the ingredients, the additives and a product score out of 100.">
 <meta property="og:image" content="https://purescan-foods.web.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PureScan Foods">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PureScan Foods: scan food labels, see ingredients and a product score">
+<meta name="twitter:description" content="Scan a food label or a barcode. See the ingredients, the additives and a product score out of 100.">
+<meta name="twitter:image" content="https://purescan-foods.web.app/og.png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"MobileApplication","name":"PureScan Foods","url":"https://purescan-foods.web.app/","image":"https://purescan-foods.web.app/icon.png","operatingSystem":"iOS, Android","applicationCategory":"HealthApplication","description":"Scan a food label or a barcode. PureScan Foods lists the ingredients and additives, gives the product a score out of 100 and checks it against your family's diets and allergies.","inLanguage":["tr","en","es"],"installUrl":["https://apps.apple.com/app/id6778348937","https://play.google.com/store/apps/details?id=com.purescan.foods"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"SeptimusLab"}}
+</script>
 <meta name="apple-itunes-app" content="app-id=6778348937">
 <meta name="theme-color" content="#FFFAF5">
 <link rel="icon" href="/icon.png">
@@ -40,12 +52,13 @@ a.btn{display:block;text-decoration:none;font-weight:700;font-size:15px;border-r
 (function () {
   var l = (navigator.language || "en").toLowerCase();
   var t = l.indexOf("tr") === 0
-    ? { lang: "tr", tagline: "Gıda etiketini tara, içindekileri ve ürün puanını gör.", ios: "App Store'dan indir", android: "Google Play'den indir", privacy: "Gizlilik politikası" }
+    ? { lang: "tr", title: "PureScan Foods: gıda etiketini tara, içindekileri ve ürün puanını gör", tagline: "Gıda etiketini tara, içindekileri ve ürün puanını gör.", ios: "App Store'dan indir", android: "Google Play'den indir", privacy: "Gizlilik politikası" }
     : l.indexOf("es") === 0
-      ? { lang: "es", tagline: "Escanea la etiqueta, mira los ingredientes y la puntuación del producto.", ios: "Descargar en App Store", android: "Descargar en Google Play", privacy: "Política de privacidad" }
+      ? { lang: "es", title: "PureScan Foods: escanea la etiqueta, mira ingredientes y puntuación", tagline: "Escanea la etiqueta, mira los ingredientes y la puntuación del producto.", ios: "Descargar en App Store", android: "Descargar en Google Play", privacy: "Política de privacidad" }
       : null;
   if (!t) return;
   document.documentElement.lang = t.lang;
+  document.title = t.title;
   ["tagline", "ios", "android", "privacy"].forEach(function (id) { document.getElementById(id).textContent = t[id]; });
 })();
 </script>

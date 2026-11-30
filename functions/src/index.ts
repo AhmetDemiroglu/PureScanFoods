@@ -243,7 +243,7 @@ async function readShare(code: string): Promise<ShareDoc | null> {
 }
 
 export const share = onRequest(
-    { region: REGION, timeoutSeconds: 20, memory: "256MiB", maxInstances: 20 },
+    { region: REGION, timeoutSeconds: 20, memory: "512MiB", maxInstances: 20 },
     async (req, res) => {
         res.set("X-Content-Type-Options", "nosniff");
         res.set("Referrer-Policy", "no-referrer");
@@ -252,6 +252,30 @@ export const share = onRequest(
             return;
         }
         const path = String(req.path || "/");
+        // Paylaşım kartı (bağlantı önizlemesindeki görsel). Sayfa ve veri yollarından önce ve onlardan bağımsız ele alınır:
+        // çizim kitaplığı yalnız burada yüklenir, herhangi bir hata genel karta yönlendirir, öbür yolları etkilemez.
+        const card = /^\/og\/([a-z0-9]{8})\.png$/.exec(path);
+        if (card) {
+            try {
+                const code = codeFromSegment(card[1]);
+                const doc = code ? await readShare(code) : null;
+                const png = doc ? (require("./shareCardPng") as typeof import("./shareCardPng")).renderCardPng(doc) : null;
+                if (png) {
+                    // Paylaşım belgesi değişmez: kart uzun süre önbellekte kalabilir.
+                    res.set("Cache-Control", "public, max-age=86400, s-maxage=2592000");
+                    res.set("Content-Type", "image/png");
+                    res.set("X-Share-Card", "product");
+                    res.status(200).send(png);
+                    return;
+                }
+            } catch (error: any) {
+                logger.error("share card failed:", error?.message || error);
+            }
+            res.set("Cache-Control", "public, max-age=60");
+            res.set("X-Share-Card", "generic");
+            res.redirect(302, "/og.png");
+            return;
+        }
         const page = /^\/s\/([^/]{1,80})\/?$/.exec(path);
         const api = /^\/api\/share\/([^/]{1,80})\/?$/.exec(path);
         try {

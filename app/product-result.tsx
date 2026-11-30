@@ -977,18 +977,19 @@ export default function ProductResultScreen() {
                 </GlassSurface>
             </Pressable>
 
-            {/* Paylaş: geri düğmesinin sağdaki eşi. Sağ kenardaki geçmiş şeridinin (24 pt) içinde kalmaz. */}
+            {/* Paylaş: sağ üstte simge + yazı (yalnız simge anlaşılmıyordu). Sağ kenardaki geçmiş şeridinin (24 pt) içinde kalmaz. */}
             {canShare && (
                 <Pressable
                     onPress={handleShare}
                     disabled={shareBusy}
-                    style={[styles.headerBtn, styles.headerBtnRight, { top: insets.top + 8 }]}
+                    style={({ pressed }) => [styles.shareBtn, { top: insets.top + 8 }, pressed && { transform: [{ scale: 0.97 }] }]}
                     accessibilityRole="button"
                     accessibilityLabel={t("results.share.button")}
                     hitSlop={8}
                 >
-                    <GlassSurface radius={21} tone="dark" elevation="sm" style={StyleSheet.absoluteFill} contentStyle={styles.headerBtnInner}>
-                        {shareBusy ? <ActivityIndicator size="small" color="#FFF" /> : <Ionicons name="share-outline" size={20} color="#FFF" />}
+                    <GlassSurface radius={21} tone="dark" elevation="sm" style={styles.sharePill} contentStyle={styles.sharePillInner}>
+                        {shareBusy ? <ActivityIndicator size="small" color="#FFF" /> : <Ionicons name="share-social" size={18} color="#FFF" />}
+                        <Text upper style={styles.shareLabel} numberOfLines={1} maxFontSizeMultiplier={1.15}>{t("results.share.short")}</Text>
                     </GlassSurface>
                 </Pressable>
             )}
@@ -1272,7 +1273,10 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     headerBtn: {
         position: 'absolute', left: EDGE_SAFE_INSET - 4, width: 42, height: 42, borderRadius: 21, zIndex: 5,
     },
-    headerBtnRight: { left: undefined, right: EDGE_SAFE_INSET },
+    shareBtn: { position: 'absolute', right: EDGE_SAFE_INSET, zIndex: 5 },
+    sharePill: { height: 42 },
+    sharePillInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingLeft: 13, paddingRight: 15 },
+    shareLabel: { color: '#FFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.9 },
     headerBtnInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     brandHeader: { alignItems: 'center', justifyContent: 'center', paddingBottom: 24 },
 
