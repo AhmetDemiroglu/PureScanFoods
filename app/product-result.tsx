@@ -127,7 +127,10 @@ export default function ProductResultScreen() {
     const isShared = params.viewMode === 'shared';
     const isReadOnly = isHistoryView || isShared;
 
-    const tempResult = TempStore.getResult();
+    // Sonuç ekran açılırken BİR KEZ okunur. TempStore tek bir paylaşılan alandır: bu ekran yığında dururken
+    // geçmişten ya da paylaşım bağlantısından başka bir sonuç açılırsa alan değişir. Her çizimde yeniden okunsaydı
+    // alttaki ekran geri dönüldüğünde o yabancı sonucu kendi taraması gibi kaydeder ve tarama hakkı düşerdi.
+    const [tempResult] = useState(() => TempStore.getResult());
     const data = tempResult?.data;
     const imageUri = tempResult?.image || undefined;
     const source = tempResult?.meta?.source as "camera" | "barcode" | "text" | "shared" | undefined;
