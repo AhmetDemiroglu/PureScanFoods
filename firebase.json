@@ -1,4 +1,7 @@
 {
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "functions": [
     {
       "source": "functions",
@@ -62,6 +65,13 @@
       }
     ],
     "rewrites": [
+      {
+        "source": "/c/**",
+        "function": {
+          "functionId": "share",
+          "region": "europe-west1"
+        }
+      },
       {
         "source": "/s/**",
         "function": {

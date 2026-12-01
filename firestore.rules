@@ -1,0 +1,86 @@
+rules_version = '2';
+// İstemcinin dokunduğu tek veri: kendi users/{uid} ağacı ve device_limits sayaçları.
+// Geri kalan her koleksiyon (campaigns, redeem_attempts, reward_ledger, shares, share_limits,
+// feedback, feedback_limits) yalnız Cloud Functions / Admin SDK ile yazılır ve okunur; Admin SDK
+// bu kuralları zaten aşar, o yüzden burada match'leri yok: varsayılan RET.
+// Önceki kurallar her oturumlu kullanıcıya her şeyi açıyordu; bu dosya 2026-12-01'de kampanya
+// sistemiyle birlikte daraltıldı. Değişiklik yapmadan önce KAMPANYA_REHBERI.md'ye bak.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    // bonusScanCredits yalnız sunucu artırır (redeemCode); istemci ancak azaltabilir.
+    function bonusNotRaised() {
+      return !("bonusScanCredits" in request.resource.data)
+        || (request.resource.data.bonusScanCredits is number
+            && request.resource.data.bonusScanCredits >= 0
+            && request.resource.data.bonusScanCredits <= resource.data.get("bonusScanCredits", 0));
+    }
+    // bonusImageCredits (çarkın premium görsel ödülü): aynı kural, yalnız sunucu artırır.
+    function imageBonusNotRaised() {
+      return !("bonusImageCredits" in request.resource.data)
+        || (request.resource.data.bonusImageCredits is number
+            && request.resource.data.bonusImageCredits >= 0
+            && request.resource.data.bonusImageCredits <= resource.data.get("bonusImageCredits", 0));
+    }
+    // İstemci kendini premium yapamaz: mevcut değer korunur ya da "free" yazılır.
+    // (Ahmet'in konsoldan verdiği VIP premium Admin yazımıdır, kurala takılmaz.)
+    function subscriptionNotEscalated() {
+      return !("subscriptionStatus" in request.resource.data)
+        || request.resource.data.subscriptionStatus == resource.data.get("subscriptionStatus", "free")
+        || request.resource.data.subscriptionStatus == "free";
+    }
+    // Çark boost'unu (1 hafta reklamsız + N tarama) yalnız sunucu kurar; istemci ancak tarama
+    // sayısını azaltabilir, türünü ve bitişini değiştiremez, kendine boost yazamaz.
+    function boostNotForged() {
+      return !("boost" in request.resource.data)
+        || (resource.data.get("boost", null) != null
+            && request.resource.data.boost.kind == resource.data.boost.kind
+            && request.resource.data.boost.expiresAt == resource.data.boost.expiresAt
+            && request.resource.data.boost.scans is number
+            && request.resource.data.boost.scans >= 0
+            && request.resource.data.boost.scans <= resource.data.boost.scans);
+    }
+
+    // Cihaz sayaçları: belge kimliği cihaz kimliğidir, kullanıcıya bağlanamaz; önceki davranış korunur.
+    match /device_limits/{deviceId} {
+      allow read, write: if signedIn();
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && (!("bonusScanCredits" in request.resource.data) || request.resource.data.bonusScanCredits == 0)
+        && (!("bonusImageCredits" in request.resource.data) || request.resource.data.bonusImageCredits == 0)
+        && !("boost" in request.resource.data)
+        && (!("subscriptionStatus" in request.resource.data) || request.resource.data.subscriptionStatus == "free");
+      allow update: if isOwner(uid) && bonusNotRaised() && imageBonusNotRaised() && subscriptionNotEscalated() && boostNotForged();
+      allow delete: if isOwner(uid);
+
+      // scans, family_members, stats: kullanıcının kendi ağacı (yalnız bir seviye alt koleksiyon).
+      // DİKKAT: {document=**} KULLANMA: kural sürümü 2'de sıfır segmenti de eşler, yani users/{uid}
+      // belgesinin kendisini de kapsar ve yukarıdaki bonus/subscription korumalarını (OR mantığıyla) iptal eder.
+      match /{sub}/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Sürüm kapısı eşikleri (config/app): herkes okur (gizli değil, oturum beklemeden çalışsın),
+    // yalnız konsoldan yazılır. config koleksiyonunun geri kalanı (wheel) kapalı kalır.
+    match /config/app {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Ödül defteri: kullanıcı yalnız kendi kayıtlarını okur, yazan hep sunucudur.
+    match /reward_ledger/{entryId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+  }
+}

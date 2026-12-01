@@ -2,11 +2,12 @@
     "name": "functions",
     "scripts": {
         "build": "tsc",
+        "test": "npm run build && node --test test/*.test.mjs",
         "build:watch": "tsc --watch",
         "serve": "npm run build && firebase emulators:start --only functions",
         "shell": "npm run build && firebase functions:shell",
         "start": "npm run shell",
-        "deploy": "firebase deploy --only functions",
+        "deploy": "npx firebase-tools deploy --only functions --project purescan-foods",
         "logs": "firebase functions:log"
     },
     "engines": {

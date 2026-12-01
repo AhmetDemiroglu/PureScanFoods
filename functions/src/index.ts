@@ -9,6 +9,12 @@ import {
     SHARE_DAILY_LIMIT, SHARE_MAX_BYTES, checkSharePayload, codeFromSegment, newShareCode, renderMissingPage,
     renderSharePage, shareUrl, type ShareDoc,
 } from "./share";
+import {
+    renderCampaignMissingPage, renderCampaignPage,
+} from "./share";
+import { handleRedeemCode, parseCampaign } from "./campaigns";
+import { normalizeCampaignCode } from "./campaignCode";
+import { handleSpinWheel } from "./wheel";
 
 initializeApp();
 
@@ -231,6 +237,54 @@ export const createShare = onCall(
     },
 );
 
+/* ───────────── Kampanya kodu ─────────────
+ * Uygulamadaki "Kampanya kodum var" alanı çağırır. Kampanyalar campaigns/{KOD} belgeleriyle konsoldan yönetilir;
+ * doğrulama, tek kullanım kilidi ve sayaç burada işler. Ödülün kendisi tipe göre ayrışır: scan_credits sunucuda
+ * tanımlanır, store_offer mağazaya yönlendirir (kilidi mağaza açar). Ayrıntı: campaigns.ts. */
+export const redeemCode = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const data = (request.data || {}) as Record<string, unknown>;
+        try {
+            return await handleRedeemCode(getFirestore(), {
+                uid: request.auth.uid,
+                isAnonymous: request.auth.token?.firebase?.sign_in_provider === "anonymous",
+                code: data.code,
+                deviceId: data.deviceId,
+                platform: data.platform,
+                clientPremium: data.clientPremium === true,
+                stage: data.stage,
+            });
+        } catch (error: any) {
+            logger.error("redeemCode failed:", error?.message || error);
+            throw new HttpsError("internal", "Redeem failed.");
+        }
+    },
+);
+
+/* ───────────── Lina çarkı ─────────────
+ * Haftalık tek çevirme; ödül seçimi ve hak tanımlama sunucuda (wheel.ts). Havuz config/wheel'den.
+ * Anonim kullanıcı da çevirir: kilit cihaz + hesap üzerinden. */
+export const spinWheel = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const data = (request.data || {}) as Record<string, unknown>;
+        try {
+            return await handleSpinWheel(getFirestore(), {
+                uid: request.auth.uid,
+                deviceId: data.deviceId,
+                clientPremium: data.clientPremium === true,
+                stage: data.stage,
+            });
+        } catch (error: any) {
+            logger.error("spinWheel failed:", error?.message || error);
+            throw new HttpsError("internal", "Spin failed.");
+        }
+    },
+);
+
 async function readShare(code: string): Promise<ShareDoc | null> {
     const snap = await getFirestore().doc(`shares/${code}`).get();
     if (!snap.exists) return null;
@@ -274,6 +328,22 @@ export const share = onRequest(
             res.set("Cache-Control", "public, max-age=60");
             res.set("X-Share-Card", "generic");
             res.redirect(302, "/og.png");
+            return;
+        }
+        // Kampanya derin bağlantısı: /c/KOD. Kod normalize edilir, kampanya aktifse kod + mağaza
+        // düğmeleri gösterilir (partnerin kartındaki bağlantı burasıdır).
+        const campaignPage = /^\/c\/([^/]{1,40})\/?$/.exec(path);
+        if (campaignPage) {
+            const code = normalizeCampaignCode(decodeURIComponent(campaignPage[1]));
+            const campaign = code ? parseCampaign(code, (await getFirestore().doc(`campaigns/${code}`).get()).data()) : null;
+            res.set("Content-Type", "text/html; charset=utf-8");
+            res.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+            res.set("Cache-Control", "public, max-age=300, s-maxage=300");
+            if (campaign && campaign.active) {
+                res.status(200).send(renderCampaignPage(req.get("accept-language"), campaign.id, campaign.description));
+            } else {
+                res.status(404).send(renderCampaignMissingPage(req.get("accept-language")));
+            }
             return;
         }
         const page = /^\/s\/([^/]{1,80})\/?$/.exec(path);

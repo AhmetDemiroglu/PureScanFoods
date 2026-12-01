@@ -168,6 +168,10 @@ export const T: Record<ShareLang, Record<string, string>> = {
         missing_title: "Bu paylaşım bulunamadı", missing_body: "Bağlantı hatalı ya da kaldırılmış olabilir.",
         home: "PureScan Foods'u incele",
         card_tag: "Etiketi tara, içindekileri ve ürün puanını gör",
+        promo_title: "Kampanya kodun hazır",
+        promo_lead: "Kodu kopyala ve PureScan Foods'ta kullan.",
+        promo_steps: "Uygulama yüklüyse Uygulamada aç düğmesi kodu otomatik getirir. Yeni indiriyorsan uygulamayı aç, Ayarlar bölümündeki Kampanya kodum var alanına kodu yapıştır.",
+        promo_missing: "Bu kampanya şu anda aktif değil.",
     },
     en: {
         score: "Product score", nutrition: "Nutrition", ingredient: "Ingredients", estimated: "estimated", unknown: "unknown",
@@ -183,6 +187,10 @@ export const T: Record<ShareLang, Record<string, string>> = {
         missing_title: "This share was not found", missing_body: "The link may be wrong or may have been removed.",
         home: "See PureScan Foods",
         card_tag: "Scan the label, see the ingredients and the score",
+        promo_title: "Your campaign code is ready",
+        promo_lead: "Copy the code and redeem it in PureScan Foods.",
+        promo_steps: "If the app is installed, Open in the app brings the code automatically. If you are installing now, open the app and paste the code into I have a campaign code under Settings.",
+        promo_missing: "This campaign is not active right now.",
     },
     es: {
         score: "Puntuación", nutrition: "Nutrición", ingredient: "Ingredientes", estimated: "estimado", unknown: "desconocido",
@@ -198,6 +206,10 @@ export const T: Record<ShareLang, Record<string, string>> = {
         missing_title: "No se encontró este contenido", missing_body: "El enlace puede ser incorrecto o haberse eliminado.",
         home: "Ver PureScan Foods",
         card_tag: "Escanea la etiqueta, mira ingredientes y puntuación",
+        promo_title: "Tu código de campaña está listo",
+        promo_lead: "Copia el código y canjéalo en PureScan Foods.",
+        promo_steps: "Si la app está instalada, Abrir en la app trae el código automáticamente. Si la estás instalando ahora, abre la app y pega el código en Tengo un código de campaña dentro de Ajustes.",
+        promo_missing: "Esta campaña no está activa en este momento.",
     },
 };
 
@@ -362,6 +374,35 @@ export function renderSharePage(doc: ShareDoc, code: string): string {
         + `</div><p class="fine">${esc(t.note)}</p></div></body></html>`;
     const alt = s.score != null ? `${name}: ${t.score} ${s.score}/100` : name;
     return head(doc.lang, title, desc, url, url, { url: shareCardUrl(code), alt }) + body;
+}
+
+/** Kampanya derin bağlantısının herkese açık sayfası: kod + mağaza düğmeleri (JS yok, veri yok). */
+export function renderCampaignPage(acceptLanguage: string | undefined, code: string, description: Record<string, string>): string {
+    const al = String(acceptLanguage || "").toLowerCase();
+    const lang: ShareLang = al.startsWith("tr") ? "tr" : al.startsWith("es") ? "es" : "en";
+    const t = T[lang];
+    const descText = description[lang] || description.en || Object.values(description)[0] || "";
+    const title = `${t.promo_title} | PureScan Foods`;
+    let body = `<body><div class="wrap">${topBar}<div class="card">`;
+    body += `<h1>${esc(t.promo_title)}</h1><p class="lead">${esc(t.promo_lead)}</p>`;
+    body += `<p style="text-align:center;margin:18px 0"><code style="display:inline-block;padding:14px 26px;border:2px dashed #F2600C;border-radius:16px;font-size:26px;font-weight:800;letter-spacing:3px;color:#2A1F18;background:#FFF4EA">${esc(code)}</code></p>`;
+    if (descText) body += `<p class="note">${esc(descText)}</p>`;
+    body += `</div><p class="note">${esc(t.promo_steps)}</p><div class="btns">`
+        + `<a class="btn primary" href="${APP_SCHEME}://c/${esc(code)}">${esc(t.open)}</a>`
+        + `<a class="btn ghost" href="${APP_STORE_URL}">${esc(t.ios)}</a>`
+        + `<a class="btn ghost" href="${PLAY_URL}">${esc(t.android)}</a>`
+        + `</div></div></body></html>`;
+    return head(lang, title, t.promo_lead, null, `${SHARE_ORIGIN}/c/${code}`) + body;
+}
+
+/** Aktif olmayan kampanya sayfası. */
+export function renderCampaignMissingPage(acceptLanguage: string | undefined): string {
+    const al = String(acceptLanguage || "").toLowerCase();
+    const lang: ShareLang = al.startsWith("tr") ? "tr" : al.startsWith("es") ? "es" : "en";
+    const t = T[lang];
+    return head(lang, `${t.promo_title} | PureScan Foods`, t.promo_missing, null, null)
+        + `<body><div class="wrap">${topBar}<div class="card"><h1>${esc(t.promo_title)}</h1><p class="lead">${esc(t.promo_missing)}</p></div>`
+        + `<div class="btns"><a class="btn primary" href="/">${esc(t.home)}</a></div></div></body></html>`;
 }
 
 /** Bulunamayan paylaşım: tarayıcının diline göre. */

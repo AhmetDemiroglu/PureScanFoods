@@ -5,8 +5,11 @@
       {
         "appIDs": ["L56HGU8K3U.com.purescan.foods"],
         "appID": "L56HGU8K3U.com.purescan.foods",
-        "paths": ["/s/*"],
-        "components": [{ "/": "/s/*", "comment": "Paylasilan urun sonucu" }]
+        "paths": ["/s/*", "/c/*"],
+        "components": [
+          { "/": "/s/*", "comment": "Paylasilan urun sonucu" },
+          { "/": "/c/*", "comment": "Kampanya kodu" }
+        ]
       }
     ]
   }

@@ -69,3 +69,7 @@ ios/**/*.xcuserstate
 ios/**/xcuserdata/
 ios/**/*.ipa
 ios/**/*.dSYM/
+
+# Özel işletme belgeleri: partner adı, mağaza kodları ve maliyet notları içerir, herkese açık depoya girmez.
+KAMPANYA_REHBERI.md
+partner-kit/
