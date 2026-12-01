@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, StyleSheet, Modal, Pressable, Animated, PanResponder, Dimensions, FlatList, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, StyleSheet, Dimensions, FlatList, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { Text } from "../ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import AppBottomSheet from "../ui/AppBottomSheet";
 import { useRouter } from "expo-router";
 import { AppColors } from "../../constants/colors";
 import { useTheme } from "../../context/ThemeContext";
@@ -27,7 +27,7 @@ const parseItem = (item: ScanResult): { data: any; image: string } => ({ data: s
 
 /**
  * Karşılaştırma için geçmiş taramalardan ürün seçtiren bottomsheet.
- * KENDİ panY/PanResponder'ını taşır (mevcut sheet'lere dokunmaz).
+ * Sürükleme, perde ve animasyon ortak AppBottomSheet'ten gelir; liste kaydırması sürüklemeyle karışmaz.
  */
 export default function ComparePickerSheet({ visible, onClose, current }: ComparePickerSheetProps) {
   const { colors, isDark } = useTheme();
@@ -35,9 +35,7 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
   const { user } = useAuth();
   const { profilesData } = useUser();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const screenHeight = Dimensions.get("window").height;
-  const panY = useRef(new Animated.Value(screenHeight)).current;
   const navigatingRef = useRef(false);
 
   const [history, setHistory] = useState<ScanResult[]>([]);
@@ -45,10 +43,6 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
 
   useEffect(() => {
     if (visible) {
-      // Gerçek giriş animasyonu (setValue yerine) — 2. açılışta sheet'in ekran dışında
-      // kalıp sadece overlay görünmesi bug'ını önler (FullIngredientsSheet ile aynı düzeltme).
-      panY.setValue(screenHeight);
-      Animated.timing(panY, { toValue: 0, duration: 260, useNativeDriver: true }).start();
       navigatingRef.current = false;
       loadHistory();
     }
@@ -66,24 +60,6 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
       setLoading(false);
     }
   };
-
-  const close = () => {
-    Animated.timing(panY, { toValue: screenHeight, duration: 240, useNativeDriver: true }).start(() => onClose());
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 5,
-      onPanResponderMove: (_, g) => {
-        if (g.dy > 0) panY.setValue(g.dy);
-      },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 100 || g.vy > 0.6) close();
-        else Animated.spring(panY, { toValue: 0, bounciness: 4, useNativeDriver: true }).start();
-      },
-    })
-  ).current;
 
   const handlePick = (item: ScanResult) => {
     if (navigatingRef.current) return;
@@ -126,59 +102,42 @@ export default function ComparePickerSheet({ visible, onClose, current }: Compar
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.dismiss} onPress={close} />
-        <Animated.View
-          style={[
-            styles.sheet,
-            { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 24, transform: [{ translateY: panY }] },
-          ]}
-        >
-          <View style={styles.handleWrap} {...panResponder.panHandlers}>
-            <View style={styles.handle} />
-          </View>
-          <View style={styles.header}>
-            <Text style={styles.title}>{t("compare.pickTitle")}</Text>
-            <TouchableOpacity onPress={close} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.gray[500]} />
-            </TouchableOpacity>
-          </View>
-          {loading && history.length === 0 ? (
-            <View style={styles.loadingWrap}><ActivityIndicator size="small" color={colors.primary} /></View>
-          ) : history.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <Ionicons name="albums-outline" size={28} color={colors.gray[300]} />
-              <Text style={styles.emptyText}>{t("compare.empty")}</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={history}
-              keyExtractor={(item) => item.id}
-              renderItem={renderItem}
-              style={{ maxHeight: screenHeight * 0.55 }}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8 }}
-              showsVerticalScrollIndicator={false}
-            />
-          )}
-        </Animated.View>
-      </View>
-    </Modal>
+    <AppBottomSheet
+      visible={visible}
+      onClose={onClose}
+      avoidKeyboard={false}
+      header={
+        <View style={styles.header}>
+          <Text style={styles.title}>{t("compare.pickTitle")}</Text>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Ionicons name="close" size={20} color={colors.gray[500]} />
+          </TouchableOpacity>
+        </View>
+      }
+    >
+      {loading && history.length === 0 ? (
+        <View style={styles.loadingWrap}><ActivityIndicator size="small" color={colors.primary} /></View>
+      ) : history.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <Ionicons name="albums-outline" size={28} color={colors.gray[300]} />
+          <Text style={styles.emptyText}>{t("compare.empty")}</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={history}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          style={{ maxHeight: screenHeight * 0.55 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8 }}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+    </AppBottomSheet>
   );
 }
 
 const createStyles = (colors: AppColors, isDark: boolean) =>
   StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" },
-    dismiss: { flex: 1 },
-    sheet: {
-      backgroundColor: colors.card,
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      paddingTop: 12,
-    },
-    handleWrap: { alignItems: "center", paddingVertical: 8, marginBottom: 2 },
-    handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.1)" },
     header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 8 },
     title: { fontSize: 16, fontWeight: "700", color: colors.text },
     closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.gray[100], alignItems: "center", justifyContent: "center" },

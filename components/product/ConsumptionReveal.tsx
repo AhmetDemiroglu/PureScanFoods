@@ -30,7 +30,7 @@ import {
 } from "../../lib/composition";
 import { requestJarImageBase64 } from "../../lib/consumptionImage";
 import { uploadImage } from "../../lib/storageHelper";
-import { incrementImageGenCount, updateScanGeneratedImage } from "../../lib/firestore";
+import { consumeBonusImageCredit, incrementImageGenCount, updateScanGeneratedImage } from "../../lib/firestore";
 import * as FileSystem from "expo-file-system/legacy";
 import { captureRef } from "react-native-view-shot";
 
@@ -105,7 +105,9 @@ export default function ConsumptionReveal({ data, scanId, onRequirePaywall }: Pr
     if (!layers || layers.length === 0) return null;
 
     const jarWidth = Dimensions.get("window").width - 40;
-    const limitReached = usageStats.imageGenLimit > 0 && usageStats.imageGenCount >= usageStats.imageGenLimit;
+    // Haftalık hak bitince çarktan kazanılmış bekleyen görsel hakkı devreye girer (önce haftalık, sonra bonus).
+    const weeklyImagesDone = usageStats.imageGenLimit > 0 && usageStats.imageGenCount >= usageStats.imageGenLimit;
+    const limitReached = weeklyImagesDone && (usageStats.bonusImageCredits || 0) <= 0;
     const showPhoto = viewMode === "photo" && !!aiUrl;
 
     const closeModal = () => setShowModal(false);
@@ -127,6 +129,8 @@ export default function ConsumptionReveal({ data, scanId, onRequirePaywall }: Pr
             return;
         }
 
+        // Hangi haktan düşüleceği üretim BAŞLAMADAN belirlenir (sayaç üretim sırasında değişebilir).
+        const useBonusImage = weeklyImagesDone;
         setGenerating(true);
         try {
             // Etiketsiz, doğru oranlı referans kavanozu yakala → modele yapı/oran kılavuzu (img2img).
@@ -145,7 +149,10 @@ export default function ConsumptionReveal({ data, scanId, onRequirePaywall }: Pr
             setAiUrl(url);
             setViewMode("photo");
             if (data) data.generatedImageUrl = url;
-            if (uid) incrementImageGenCount(uid, deviceId);
+            if (uid) {
+                if (useBonusImage) consumeBonusImageCredit(uid);
+                else incrementImageGenCount(uid, deviceId);
+            }
             // Sayaç (snapshot) güncellenene dek kısa kilit — spam-tıkla limit aşımı/çift üretim engellenir.
             if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
             setCooldown(true);

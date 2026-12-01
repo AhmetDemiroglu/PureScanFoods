@@ -235,7 +235,13 @@ export default function ScanScreen() {
 
 
   const checkLimit = () => {
-    if (!isPremium && usageStats.scanCount >= usageStats.scanLimit) {
+    // Haftalık hak dolu, çark boost'u yok VE bonus kredi de yoksa uyarı açılır.
+    if (
+      !isPremium &&
+      usageStats.scanCount >= usageStats.scanLimit &&
+      (usageStats.boostScans ?? 0) <= 0 &&
+      (usageStats.bonusScanCredits ?? 0) <= 0
+    ) {
       setShowLimitModal(true);
       return false;
     }

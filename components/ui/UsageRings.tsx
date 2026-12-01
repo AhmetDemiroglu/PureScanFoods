@@ -28,6 +28,9 @@ export type UsageRingItem = {
   /** 0..1 arası dolgu. */
   fill: number;
   state: UsageRingState;
+  /** Kampanya/çark bonusunun değere dahil kısmı: halkada "+N" rozetiyle ayrıca gösterilir,
+      yoksa kullanıcı bonusun nereye eklendiğini göremiyor (Ahmet 2026-12-01). */
+  bonus?: number;
 };
 
 type UsageStatsLike = {
@@ -37,6 +40,12 @@ type UsageStatsLike = {
   aiChatLimit: number;
   imageGenCount: number;
   imageGenLimit: number;
+  /** Kampanya/çark bonus tarama bakiyesi: haftalık hakka eklenerek gösterilir. */
+  bonusScanCredits?: number;
+  /** Aktif çark boost'unun kalan taraması: o da kalan hakka eklenir. */
+  boostScans?: number;
+  /** Çarktan kazanılmış bekleyen AI görsel hakkı (premium): görsel halkasına eklenir. */
+  bonusImageCredits?: number;
 };
 
 const UNLIMITED = String.fromCharCode(8734);
@@ -61,12 +70,15 @@ export function buildWeeklyRights({
   familyMembersLength: number | undefined;
   labels: { scan: string; chat: string; family: string; image: string };
 }): UsageRingItem[] {
-  const scanRemaining = Math.max(0, usageStats.scanLimit - usageStats.scanCount);
+  // Bonus kredi ve boost haftalık kalan hakka eklenir: halka gerçekte atılabilecek taramayı gösterir.
+  const bonusScans = Math.max(0, usageStats.bonusScanCredits || 0) + Math.max(0, usageStats.boostScans || 0);
+  const scanRemaining = Math.max(0, usageStats.scanLimit - usageStats.scanCount) + bonusScans;
   const chatRemaining = Math.max(0, usageStats.aiChatLimit - usageStats.aiChatCount);
   const familyCount = Math.max(0, (familyMembersLength || 1) - 1);
   const familyLimitNum = isPremium ? Infinity : 1;
   const familyLimitDisplay = isPremium ? UNLIMITED : "1";
-  const imageRemaining = Math.max(0, usageStats.imageGenLimit - usageStats.imageGenCount);
+  const bonusImages = isPremium ? Math.max(0, usageStats.bonusImageCredits || 0) : 0;
+  const imageRemaining = Math.max(0, usageStats.imageGenLimit - usageStats.imageGenCount) + bonusImages;
 
   const isScanExhausted = !isPremium && scanRemaining === 0;
   const isChatExhausted = !isPremium && chatRemaining === 0;
@@ -80,6 +92,7 @@ export function buildWeeklyRights({
       value: isPremium ? UNLIMITED : String(scanRemaining),
       fill: isPremium ? 1 : ratio(scanRemaining, usageStats.scanLimit),
       state: isPremium ? "unlimited" : isScanExhausted ? "exhausted" : "normal",
+      bonus: isPremium ? 0 : bonusScans,
     },
     {
       key: "chat",
@@ -101,6 +114,7 @@ export function buildWeeklyRights({
       value: isPremium ? String(imageRemaining) : "PRO",
       fill: isPremium ? ratio(imageRemaining, usageStats.imageGenLimit) : 0,
       state: !isPremium ? "locked" : isImageExhausted ? "exhausted" : "normal",
+      bonus: bonusImages,
     },
   ];
 }
@@ -183,6 +197,14 @@ function Ring({ item, index, size, stroke }: { item: UsageRingItem; index: numbe
         ) : null}
       </Svg>
 
+      {!locked && (item.bonus || 0) > 0 ? (
+        <View style={[styles.bonusPill, { backgroundColor: colors.primary, borderColor: colors.card }]}>
+          <Ionicons name="gift" size={8} color="#FFF" />
+          <Text style={styles.proText} maxFontSizeMultiplier={1}>
+            {`+${item.bonus}`}
+          </Text>
+        </View>
+      ) : null}
       {locked ? (
         <>
           <Ionicons name="lock-closed" size={Math.round(size * 0.32)} color={colors.gray[500]} />
@@ -266,6 +288,20 @@ const styles = StyleSheet.create({
   value: {
     textAlign: "center",
     letterSpacing: -0.3,
+  },
+  /* Çark/kampanya bonusu: halkanın üstünde küçük hediye rozeti ("+1"). */
+  bonusPill: {
+    position: "absolute",
+    top: -7,
+    right: -9,
+    zIndex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
   },
   proPill: {
     position: "absolute",

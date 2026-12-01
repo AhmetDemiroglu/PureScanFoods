@@ -20,6 +20,8 @@ import PremiumCompareModal from "../../components/ui/PremiumCompareModal";
 import { useShell } from "../../context/ShellContext";
 import * as haptics from "../../lib/haptics";
 import PaywallModal from "../../components/ui/PaywallModal";
+import PromoCodeSheet from "../../components/ui/PromoCodeSheet";
+import RewardsSheet from "../../components/wheel/RewardsSheet";
 import ConfirmDeleteModal from "../../components/ui/ConfirmDeleteModal";
 import AuthModal from "../../components/profile/AuthModal";
 import { useTheme } from "../../context/ThemeContext";
@@ -131,6 +133,8 @@ export default function SettingsScreen() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [premiumModalVisible, setPremiumModalVisible] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
+  const [showPromoSheet, setShowPromoSheet] = useState(false);
+  const [showRewardsSheet, setShowRewardsSheet] = useState(false);
   const { openSidebar } = useShell();
   const [dataManagementOpen, setDataManagementOpen] = useState(false);
   const [deleteDataModalVisible, setDeleteDataModalVisible] = useState(false);
@@ -447,7 +451,61 @@ export default function SettingsScreen() {
           </View>
         )}
 
-        {/* === SECTION 3: Account Settings (Password) === */}
+        {/* === SECTION 3: Support & Contact (hesap ayarlarının ÜSTÜNDE, Ahmet 2026-12-01) === */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("settings.support_contact")}</Text>
+          <View style={styles.group}>
+            <MenuRow
+              styles={styles}
+              colors={colors}
+              isDark={isDark}
+              icon="ticket-outline"
+              title={t("promo.entry")}
+              subtitle={t("promo.settingsSubtitle")}
+              trailing="chevron"
+              onPress={() => setShowPromoSheet(true)}
+            />
+            <View style={styles.separator} />
+            <MenuRow
+              styles={styles}
+              colors={colors}
+              isDark={isDark}
+              icon="gift-outline"
+              title={t("rewards.title")}
+              subtitle={t("rewards.settingsSubtitle")}
+              trailing="chevron"
+              onPress={() => setShowRewardsSheet(true)}
+            />
+            <View style={styles.separator} />
+            <MenuRow
+              styles={styles}
+              colors={colors}
+              isDark={isDark}
+              icon="sparkles-outline"
+              title={t("tour.replay")}
+              subtitle={t("tour.replayDone")}
+              trailing="refresh"
+              onPress={async () => {
+                haptics.selection();
+                await resetAllTours();
+                router.replace("/");
+              }}
+            />
+            <View style={styles.separator} />
+            <MenuRow
+              styles={styles}
+              colors={colors}
+              isDark={isDark}
+              icon="mail-outline"
+              title={t("settings.contact_us")}
+              subtitle={SUPPORT_EMAIL}
+              trailing="external"
+              onPress={handleContactSupport}
+            />
+          </View>
+        </View>
+
+        {/* === SECTION 4: Account Settings (Password) === */}
         {isLoggedIn && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t("settings.account_settings")}</Text>
@@ -525,38 +583,6 @@ export default function SettingsScreen() {
             </View>
           </View>
         )}
-
-        {/* === SECTION 4: Support & Contact === */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t("settings.support_contact")}</Text>
-          <View style={styles.group}>
-            <MenuRow
-              styles={styles}
-              colors={colors}
-              isDark={isDark}
-              icon="mail-outline"
-              title={t("settings.contact_us")}
-              subtitle={SUPPORT_EMAIL}
-              trailing="external"
-              onPress={handleContactSupport}
-            />
-            <View style={styles.separator} />
-            <MenuRow
-              styles={styles}
-              colors={colors}
-              isDark={isDark}
-              icon="sparkles-outline"
-              title={t("tour.replay")}
-              subtitle={t("tour.replayDone")}
-              trailing="refresh"
-              onPress={async () => {
-                haptics.selection();
-                await resetAllTours();
-                router.replace("/");
-              }}
-            />
-          </View>
-        </View>
 
         {/* === SECTION 5: About === */}
         <View style={styles.section}>
@@ -689,6 +715,14 @@ export default function SettingsScreen() {
           setShowAuthModal(true);
           setPendingPaywall(true);
         }}
+      />
+      <PromoCodeSheet
+        visible={showPromoSheet}
+        onClose={() => setShowPromoSheet(false)}
+      />
+      <RewardsSheet
+        visible={showRewardsSheet}
+        onClose={() => setShowRewardsSheet(false)}
       />
       <ConfirmDeleteModal
         visible={deleteDataModalVisible}

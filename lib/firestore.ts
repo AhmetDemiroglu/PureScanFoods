@@ -13,6 +13,12 @@ export interface UserProfile {
     color?: string;
     createdAt: any;
     lifeStage?: string;
+    /** Kampanya/çark bonus tarama bakiyesi. Yalnız sunucu artırır (redeemCode); istemci yalnız azaltır. */
+    bonusScanCredits?: number;
+    /** Çarkın premium ödülü: bekleyen AI görsel hakkı. Yalnız sunucu artırır (spinWheel); istemci yalnız azaltır. */
+    bonusImageCredits?: number;
+    /** Çark boost'u: süre bitene kadar reklamsız + ek tarama. Yalnız sunucu kurar (spinWheel). */
+    boost?: { kind: string; scans: number; expiresAt: any } | null;
 }
 export interface UsageStats {
     scanCount: number;
@@ -23,6 +29,14 @@ export interface UsageStats {
     imageGenCount: number;
     imageGenLimit: number;
     weekStartDate: string;
+    /** Haftalık sıfırlamadan etkilenmeyen bonus tarama bakiyesi (kampanya/çark ödülü). */
+    bonusScanCredits: number;
+    /** Çarktan kazanılmış bekleyen AI görsel hakkı (yalnız premiumda kullanılır, haftalık hak bitince tüketilir). */
+    bonusImageCredits: number;
+    /** Aktif çark boost'unun kalan taraması (süre geçtiyse 0). */
+    boostScans: number;
+    /** Boost süresi içinde reklamsız kullanım. */
+    adFreeBoost: boolean;
 }
 
 export interface FamilyMember {
@@ -127,6 +141,10 @@ export const checkDeviceLimit = async (deviceId: string): Promise<UsageStats> =>
         imageGenCount: 0,
         imageGenLimit: 0,
         weekStartDate: new Date().toISOString(),
+        bonusScanCredits: 0,
+        bonusImageCredits: 0,
+        boostScans: 0,
+        adFreeBoost: false,
     };
 
     if (!deviceId) return defaultStats;
@@ -168,6 +186,10 @@ export const checkDeviceLimit = async (deviceId: string): Promise<UsageStats> =>
         imageGenCount: data.imageGenCount || 0,
         imageGenLimit: 0,
         weekStartDate: formatDateSafe(weekStart),
+        bonusScanCredits: 0,
+        bonusImageCredits: 0,
+        boostScans: 0,
+        adFreeBoost: false,
     };
 };
 
@@ -394,6 +416,42 @@ export const grantBonusChat = async (uid: string, deviceId: string | null) => {
         console.log("🎁 Bonus chat hakkı verildi (+1)");
     } catch (error) {
         console.error("⚠️ Error granting bonus chat:", error);
+    }
+};
+
+// --- 5d. KAMPANYA/ÇARK BONUS TARAMA KREDİSİ ---
+// Bakiyeyi yalnız sunucu artırır (redeemCode fonksiyonu). Burada yalnız 1 azaltılır; Firestore kuralı
+// istemciye "azaltma" dışında yazma vermez. Haftalık sayaçlardan bağımsızdır, haftalık sıfırlama dokunmaz.
+export const consumeBonusScanCredit = async (uid: string) => {
+    if (!uid) return;
+    try {
+        await updateDoc(doc(db, "users", uid), { bonusScanCredits: increment(-1) });
+        console.log("✅ Bonus tarama kredisi düşüldü (-1)");
+    } catch (error) {
+        console.error("⚠️ Error consuming bonus scan credit (continuing):", error);
+    }
+};
+
+// Çarkın premium ödülü: bekleyen AI görsel hakkını 1 düşer. Haftalık görsel hakkı bitince kullanılır.
+// Kural istemciye yalnız azaltma izni verir (imageBonusNotRaised).
+export const consumeBonusImageCredit = async (uid: string) => {
+    if (!uid) return;
+    try {
+        await updateDoc(doc(db, "users", uid), { bonusImageCredits: increment(-1) });
+        console.log("✅ Bonus görsel hakkı düşüldü (-1)");
+    } catch (error) {
+        console.error("⚠️ Error consuming bonus image credit (continuing):", error);
+    }
+};
+
+// Çark boost'unun taramasını düşer. Kural istemciye yalnız azaltma izni verir; tür ve süre değişmez.
+export const consumeBoostScan = async (uid: string, newCount: number) => {
+    if (!uid || newCount < 0) return;
+    try {
+        await updateDoc(doc(db, "users", uid), { "boost.scans": newCount });
+        console.log("✅ Boost taraması düşüldü, kalan:", newCount);
+    } catch (error) {
+        console.error("⚠️ Error consuming boost scan (continuing):", error);
     }
 };
 

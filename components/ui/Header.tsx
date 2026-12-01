@@ -1,8 +1,7 @@
 // Ana ekran üst barı: solda üyelik rozeti (Premium / Ücretsiz), sağda profil ve geçmiş tek cam kapsülde.
 // Rozet camın DIŞINDA: camın içindeki animasyon cam katmanını yeniden çizdirip düğmeleri titretiyordu.
 // Dil ve tema Ayarlar'a taşındı ("Görünüm ve dil" kartı).
-import { View, Pressable, StyleSheet, useWindowDimensions } from "react-native";
-import { Text } from "./AppText";
+import { View, Pressable, StyleSheet } from "react-native";
 import { useMemo, useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppColors } from "../../constants/colors";
@@ -12,6 +11,10 @@ import { useTourTarget } from "../tour/TourContext";
 import { useTheme } from "../../context/ThemeContext";
 import GlassSurface from "./GlassSurface";
 import PlanBadge from "./PlanBadge";
+import GiftBadge from "../wheel/GiftBadge";
+import HistoryGlyph from "./HistoryGlyph";
+import WheelSheet from "../wheel/WheelSheet";
+import { useWheel } from "../../context/WheelContext";
 
 interface HeaderProps {
   onHistoryPress?: () => void;
@@ -20,41 +23,41 @@ interface HeaderProps {
 export default function Header({ onHistoryPress }: HeaderProps) {
   const { isPremium, user, userProfile } = useAuth();
   const { colors, isDark } = useTheme();
+  const { status: wheelStatus } = useWheel();
   const [showAuth, setShowAuth] = useState(false);
+  const [showWheel, setShowWheel] = useState(false);
   const historyTarget = useTourTarget("home.history");
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const isLoggedIn = user && !user.isAnonymous;
-  // Dar ekranda (ör. 320 pt) kapsülde yalnız avatar, rozette yalnız simge.
-  const { width } = useWindowDimensions();
-  const narrow = width < 360;
 
   return (
     <View style={styles.header}>
-      <PlanBadge premium={!!isPremium} compact={narrow && !!isLoggedIn} onPress={() => setShowAuth(true)} />
+      <PlanBadge premium={!!isPremium} onPress={() => setShowAuth(true)} />
       <GlassSurface radius={26} elevation="sm" contentStyle={styles.capsule}>
+        {/* Lina kutusu kapsülde, profil ve geçmişle aynı boyda (Ahmet 2026-12-01). Kare animasyonu
+            SvgXml değişimiyle olur, cam katmanını titreten transform animasyonu içermez. */}
+        <GiftBadge plain active={!!wheelStatus?.canSpin} onPress={() => setShowWheel(true)} />
 
+        <View style={styles.divider} />
+
+        {/* İsim topbar'da YAZILMAZ: uzun ad kapsülü taşırıp düzeni kaydırıyordu, kesmek de
+            istenmedi (Ahmet 2026-12-01). Ad yalnız profil sayfasında durur; burada avatar yeter. */}
         <Pressable
-          style={({ pressed }) => [styles.profileButton, isLoggedIn && !narrow && styles.profileButtonExpanded, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           onPress={() => setShowAuth(true)}
           accessibilityRole="button"
           accessibilityLabel={isLoggedIn ? userProfile?.displayName || user?.email || "Profile" : "Profile"}
         >
           {isLoggedIn ? (
-            <>
-              {!narrow ? (
-                <View style={styles.profileText}>
-                  <Text style={styles.profileName} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-                    {userProfile?.displayName || user.email?.split("@")[0]}
-                  </Text>
-                </View>
-              ) : null}
-              <View style={[styles.avatarMini, { backgroundColor: userProfile?.color || colors.primary }]}>
-                <MaterialCommunityIcons name={(userProfile?.avatarIcon || "account") as any} size={16} color="#FFF" />
-              </View>
-            </>
+            <View style={[styles.avatarMini, { backgroundColor: userProfile?.color || colors.primary }]}>
+              <MaterialCommunityIcons name={(userProfile?.avatarIcon || "account") as any} size={15} color="#FFF" />
+            </View>
           ) : (
-            <Ionicons name="person-outline" size={19} color={colors.secondary} />
+            // Oturumsuz kullanıcıda da aynı çapta disk: kapsüldeki üç öğe eş boyda kalır.
+            <View style={[styles.avatarMini, styles.avatarGuest]}>
+              <Ionicons name="person" size={15} color={colors.secondary} />
+            </View>
           )}
         </Pressable>
 
@@ -67,12 +70,14 @@ export default function Header({ onHistoryPress }: HeaderProps) {
             accessibilityRole="button"
             accessibilityLabel="History"
           >
-            <MaterialCommunityIcons name="history" size={22} color={colors.secondary} />
+            {/* Uygulamaya özel kolaj saat: avatarla aynı çap (28), stok simge değil. */}
+            <HistoryGlyph size={28} />
           </Pressable>
         </View>
       </GlassSurface>
 
       <AuthModal visible={showAuth} onClose={() => setShowAuth(false)} />
+      <WheelSheet visible={showWheel} onClose={() => setShowWheel(false)} />
     </View>
   );
 }
@@ -106,44 +111,17 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
       justifyContent: "center",
       backgroundColor: isDark ? "rgba(251,191,36,0.14)" : "rgba(253,230,138,0.45)",
     },
-    profileButton: {
-      height: 40,
-      minWidth: 40,
-      borderRadius: 20,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    profileButtonExpanded: {
-      flexDirection: "row",
-      paddingLeft: 10,
-      paddingRight: 4,
-      gap: 8,
-    },
-    profileText: {
-      alignItems: "flex-end",
-      maxWidth: 96,
-    },
-    profileName: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: colors.text,
-      lineHeight: 15,
-    },
-    profileRole: {
-      fontSize: 10,
-      fontWeight: "600",
-      color: colors.textMuted,
-      lineHeight: 13,
-    },
-    profileRolePremium: {
-      color: isDark ? "#FBBF24" : "#D97706",
-    },
+    /* Kapsüldeki üç öğe (hediye kutusu, profil, geçmiş) AYNI çapta: 28. Yalnız hareketli Lina
+       sahnesi daha büyüktür (34), o bilinçli istisna. */
     avatarMini: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
       alignItems: "center",
       justifyContent: "center",
+    },
+    avatarGuest: {
+      backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(42,31,24,0.08)",
     },
     divider: {
       width: StyleSheet.hairlineWidth,

@@ -38,7 +38,7 @@ import { registerScanUpdate } from "../lib/scanHistory";
 import { createShareLink } from "../lib/share";
 import { uploadImage } from "../lib/storageHelper";
 import { useAuth } from "../context/AuthContext";
-import { incrementScanCount } from "../lib/firestore";
+import { consumeBonusScanCredit, consumeBoostScan, incrementScanCount } from "../lib/firestore";
 import { useLocalSearchParams } from "expo-router";
 import { NutriScoreGraphic } from "../components/ui/NutriScoreAssets";
 import { getLifeStageDefinition, LifeStageType } from "../lib/lifestages";
@@ -110,7 +110,7 @@ export default function ProductResultScreen() {
     const { familyMembers, profilesData } = useUser();
     const { setActiveProduct } = useGuru();
     const [showComparePicker, setShowComparePicker] = useState(false);
-    const { user, deviceId, userProfile, isPremium } = useAuth();
+    const { user, deviceId, userProfile, isPremium, usageStats } = useAuth();
     const [showNutriInfo, setShowNutriInfo] = useState(false);
     const [showFeedback, setShowFeedback] = useState(false);
     // Sonradan eklenen besin tablosu: aynı sonuç güncellenir, yeni tarama sayılmaz.
@@ -312,7 +312,8 @@ export default function ProductResultScreen() {
             return;
         }
         const handleAd = async () => {
-            if (isPremium) {
+            // Çark boost'u (1 hafta reklamsız) aktifken de reklam gösterilmez.
+            if (isPremium || usageStats.adFreeBoost) {
                 setIsAdLoading(false);
                 return;
             }
@@ -335,9 +336,17 @@ export default function ProductResultScreen() {
         if (!user || !data) return;
         if (TempStore.getSaveState() !== 'idle') return;
         TempStore.markSaving();
+        // Hak düşme kararı async kayıt başlamadan alınır. Sıra: önce süresi dolacak olan
+        // (çark boost'u), sonra haftalık hak, en son kalıcı bonus kredi.
+        const weeklyFull = !isPremium && usageStats.scanCount >= usageStats.scanLimit;
+        const useBoost = weeklyFull && (usageStats.boostScans ?? 0) > 0;
+        const useBonusCredit = weeklyFull && !useBoost && (usageStats.bonusScanCredits ?? 0) > 0;
+        const boostLeft = usageStats.boostScans ?? 0;
         const saveScan = async () => {
             try {
-                await incrementScanCount(user.uid, deviceId);
+                if (useBoost) await consumeBoostScan(user.uid, boostLeft - 1);
+                else if (useBonusCredit) await consumeBonusScanCredit(user.uid);
+                else await incrementScanCount(user.uid, deviceId);
                 let imageUrl = null;
                 if (imageUri) {
                     try {

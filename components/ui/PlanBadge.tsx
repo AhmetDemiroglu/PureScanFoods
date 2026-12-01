@@ -63,8 +63,11 @@ export default function PlanBadge({ premium, onPress, compact = false }: Props) 
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
 
   if (premium) {
+    // key: Ücretsiz -> Premium geçişinde Android aynı native görünümü yeniden kullanınca (dolgu ve kenarlık
+    // kalkıyor, gölge ekleniyor) içerik boyanmıyor, yalnız gölge kalıyordu. Ayrı key ile görünüm sıfırdan kurulur.
     return (
       <Pressable
+        key="premium"
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel="Premium"
@@ -93,6 +96,7 @@ export default function PlanBadge({ premium, onPress, compact = false }: Props) 
 
   return (
     <Pressable
+      key="free"
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t("header.plan.free", { defaultValue: "Ücretsiz" })}

@@ -95,6 +95,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         imageGenCount: 0,
         imageGenLimit: 0,
         weekStartDate: new Date().toISOString(),
+        bonusScanCredits: 0,
+        bonusImageCredits: 0,
+        boostScans: 0,
+        adFreeBoost: false,
     });
 
     const [rawDeviceStats, setRawDeviceStats] = useState<any>(null);
@@ -242,12 +246,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 aiChatLimit: deviceChatLimit,
                 imageGenCount: 0,
                 imageGenLimit: 0,
-                weekStartDate: getWeekStartDate(deviceData)
+                weekStartDate: getWeekStartDate(deviceData),
+                bonusScanCredits: 0,
+                bonusImageCredits: 0,
+                boostScans: 0,
+                adFreeBoost: false,
             });
             return;
         }
 
         const isPremium = rawUserProfile.subscriptionStatus === "premium";
+        const boostExpiry = rawUserProfile.boost?.expiresAt;
+        const boostActive = !!boostExpiry && (boostExpiry.toMillis ? boostExpiry.toMillis() : new Date(boostExpiry).getTime()) > Date.now();
 
         // PREMIUM KONTROLÜ
         if (isPremium) {
@@ -258,7 +268,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 aiChatLimit: 9999,
                 imageGenCount: Math.max(rawUserStats?.imageGenCount || 0, deviceData.imageGenCount || 0),
                 imageGenLimit: 10,
-                weekStartDate: new Date().toISOString()
+                weekStartDate: new Date().toISOString(),
+                // Premium zaten sınırsız ve reklamsız: bonus ve boost hesapta kullanılmaz.
+                bonusScanCredits: 0,
+                // Çarkın premium ödülü: haftalık görsel hakkı bitince kullanılan bekleyen bakiye.
+                bonusImageCredits: Math.max(0, rawUserProfile.bonusImageCredits || 0),
+                boostScans: 0,
+                adFreeBoost: false,
             });
             return;
         }
@@ -316,7 +332,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             aiChatLimit: finalChatLimit,
             imageGenCount: rawUserStats?.imageGenCount || 0,
             imageGenLimit: 0,
-            weekStartDate: weekStart
+            weekStartDate: weekStart,
+            // Kampanya/çark bonusu: haftalık sayaçlardan bağımsız, users/{uid} kökünden gelir.
+            bonusScanCredits: Math.max(0, rawUserProfile.bonusScanCredits || 0),
+            // Görsel üretimi yalnız premiumda açık: ücretsizde bekleyen bakiye gösterilmez.
+            bonusImageCredits: 0,
+            // Çark boost'u: süresi geçmişse yok sayılır (temizliği sunucuya bırakmadan).
+            boostScans: boostActive ? Math.max(0, rawUserProfile.boost?.scans || 0) : 0,
+            adFreeBoost: boostActive,
         });
 
     }, [rawDeviceStats, rawUserProfile, rawUserStats, user]);

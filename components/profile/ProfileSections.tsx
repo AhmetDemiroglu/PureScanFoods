@@ -84,7 +84,9 @@ export function ProfileHeader({
         )}
       </View>
       <View style={styles.headerInfo}>
-        <Text variant="display" style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {/* adjustsFontSizeToFit kaldırıldı: iOS'ta uzun adı okunmaz küçüklüğe eziyordu
+            (Ahmet 2026-12-01 "büyüteç lazım"). Uzun ad küçülmez, ikinci satıra sarar. */}
+        <Text variant="display" style={styles.name} numberOfLines={2}>
           {name}
         </Text>
         {!!email && (

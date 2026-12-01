@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import Purchases, { LOG_LEVEL, PurchasesPackage, CustomerInfo } from "react-native-purchases";
+import Purchases, { LOG_LEVEL, PRODUCT_CATEGORY, PurchasesPackage, CustomerInfo } from "react-native-purchases";
 
 // RevenueCat API Key'ler - Public key'ler env'den okunur.
 // iOS key'i RevenueCat panelinden alınıp EXPO_PUBLIC_REVENUECAT_APPLE_KEY olarak tanımlanmalı.
@@ -106,6 +106,45 @@ export const purchasePackage = async (packageToBuy: PurchasesPackage) => {
         if (__DEV__) console.error("[RevenueCat] purchasePackage HATA:", error);
         return { success: false, error: error.message };
     }
+};
+
+/* ───────────── Kampanya (kupon) satın alma yolları ───────────── */
+
+// Android: kampanya doğrulamasından dönen developer determined offer ile satın alma.
+// Offer "rc-ignore-offer" etiketi taşıdığı için defaultOption'a girmez; burada açıkça seçilir.
+export const purchaseCampaignOffer = async (productId: string, basePlanId: string, offerId: string) => {
+    if (!_isConfigured) return { success: false as const, error: "RevenueCat not configured" };
+    try {
+        // Android'de aynı ürün base plan başına ayrı kayıt dönebilir: seçenek tüm kayıtlarda aranır.
+        const products = await Purchases.getProducts([productId], PRODUCT_CATEGORY.SUBSCRIPTION);
+        const option = products
+            .filter((p) => p.identifier === productId || p.identifier.startsWith(`${productId}:`))
+            .flatMap((p) => p.subscriptionOptions ?? [])
+            .find((o) => o.id === `${basePlanId}:${offerId}`);
+        if (!option || option.isBasePlan) {
+            if (__DEV__) console.warn("[RevenueCat] Kampanya offer'ı bulunamadı:", productId, basePlanId, offerId);
+            return { success: false as const, error: "offer_not_found" as const };
+        }
+        const { customerInfo } = await Purchases.purchaseSubscriptionOption(option);
+        const isPremium = typeof customerInfo.entitlements.active[ENTITLEMENT_ID] !== "undefined";
+        return { success: isPremium, isPremium, cancelled: false };
+    } catch (error: any) {
+        if (error?.userCancelled) return { success: false as const, cancelled: true };
+        if (__DEV__) console.error("[RevenueCat] purchaseCampaignOffer HATA:", error);
+        return { success: false as const, error: String(error?.message || "purchase_failed") };
+    }
+};
+
+// iOS: App Store'daki offer code akışından dönünce mağaza işlemlerini eşitleyip premium'u kontrol et.
+// Yalnız SDK dışı satın alma sonrası çağrılır (syncPurchases uyarısı); purchasePackage sonrası ASLA kullanılmaz.
+export const syncAfterStoreRedemption = async (): Promise<boolean> => {
+    if (!_isConfigured) return false;
+    try {
+        await Purchases.syncPurchasesForResult();
+    } catch (error) {
+        if (__DEV__) console.warn("[RevenueCat] syncPurchasesForResult HATA:", error);
+    }
+    return checkSubscriptionStatus();
 };
 
 // Abonelik durumunu kontrol et

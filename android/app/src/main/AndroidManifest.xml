@@ -42,6 +42,7 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="https" android:host="purescan-foods.web.app" android:pathPrefix="/s/"/>
+        <data android:scheme="https" android:host="purescan-foods.web.app" android:pathPrefix="/c/"/>
       </intent-filter>
     </activity>
   </application>

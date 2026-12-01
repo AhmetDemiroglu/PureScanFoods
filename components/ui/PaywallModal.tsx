@@ -37,6 +37,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getOfferings, purchasePackage, restorePurchases, isRevenueCatAvailable } from "../../lib/revenuecat";
 import { PurchasesPackage } from "react-native-purchases";
 import { FONT_SCALE_CAP, Radii } from "../../constants/design";
+import PromoCodeSheet from "./PromoCodeSheet";
 
 const TERMS_URL = "https://purescan-foods.septimuslab.com/terms/";
 const PRIVACY_URL = "https://purescan-foods.septimuslab.com/privacy-policy/";
@@ -155,6 +156,7 @@ export default function PaywallModal({ visible, onClose, onAuthRequired }: Paywa
   const [restoring, setRestoring] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showPromo, setShowPromo] = useState(false);
 
   const [heroH, onHeroLayout] = useHeight();
   const [plansH, onPlansLayout] = useHeight();
@@ -471,6 +473,14 @@ export default function PaywallModal({ visible, onClose, onAuthRequired }: Paywa
                 <Text style={[styles.emptySubtitle, { color: colors.gray[400] }]}>
                   {t("paywall.comingSoon")}
                 </Text>
+                {/* Kod kutusu pakete muhtaç değil: krediler ve iOS mağaza yolu paketsiz de çalışır. */}
+                <Pressable
+                  style={({ pressed }) => [styles.footerLinkHit, { marginTop: 14 }, pressed && { opacity: 0.6 }]}
+                  onPress={() => setShowPromo(true)}
+                  hitSlop={8}
+                >
+                  <Text style={styles.footerLink}>{t("promo.entry")}</Text>
+                </Pressable>
               </View>
             ) : (
               <>
@@ -671,6 +681,13 @@ export default function PaywallModal({ visible, onClose, onAuthRequired }: Paywa
                     {t("paywall.manageSubscription", "Manage Subscription")}
                   </Text>
                 </Pressable>
+                <Pressable
+                  style={({ pressed }) => [styles.footerLinkHit, pressed && { opacity: 0.6 }]}
+                  onPress={() => setShowPromo(true)}
+                  hitSlop={8}
+                >
+                  <Text style={styles.footerLink}>{t("promo.entry")}</Text>
+                </Pressable>
               </View>
 
               <Pressable style={({ pressed }) => [styles.secondaryClose, pressed && { opacity: 0.6 }]} onPress={onClose}>
@@ -691,6 +708,15 @@ export default function PaywallModal({ visible, onClose, onAuthRequired }: Paywa
         </Animated.View>
       </View>
       {showAuth ? <LazyAuthModal visible onClose={() => setShowAuth(false)} /> : null}
+      <PromoCodeSheet
+        visible={showPromo}
+        onClose={() => setShowPromo(false)}
+        onRedeemed={() => {
+          // Premium kodla açıldı: kullanıcı "Tamam" deyince kod penceresiyle birlikte paywall da kapanır.
+          setShowPromo(false);
+          onClose();
+        }}
+      />
     </Modal>
   );
 }

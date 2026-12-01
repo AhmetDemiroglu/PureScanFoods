@@ -16,12 +16,15 @@ import { UserProvider } from "../context/UserContext";
 import { GuruProvider } from "../context/GuruContext";
 import { preloadAds } from "../lib/admob";
 import { AgreementScreen } from "../components/ui/AgreementScreen";
+import UpdateGate from "../components/ui/UpdateGate";
+import PendingPromoConfirm from "../components/ui/PendingPromoConfirm";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import AnimatedSplash from "../components/brand/AnimatedSplash";
 import { TourProvider } from "../components/tour/TourContext";
 import { ShellProvider } from "../context/ShellContext";
+import { WheelProvider } from "../context/WheelContext";
 import AppShellSidebar from "../components/shell/AppShellSidebar";
 
 // Yerel açılış ekranı, hareketli açılışın ilk karesi çizilene kadar kalır (geçiş görünmesin).
@@ -181,6 +184,9 @@ function AppShell() {
             visible={splashDone && hasAcceptedDisclaimer === false}
             onAccept={handleOnboardingAccept}
           />
+          {/* Sürüm kapısı: açılış bittikten sonra bakar; zorunluysa her şeyin üstünde kalır. */}
+          <UpdateGate active={splashDone} />
+          <PendingPromoConfirm />
         </TourProvider>
       )}
       <StatusBar style={splashDone ? (isDark ? "light" : "dark") : "dark"} />
@@ -197,6 +203,7 @@ export default function RootLayout() {
       <I18nextProvider i18n={i18n}>
         <ThemeProvider>
           <AuthProvider>
+            <WheelProvider>
             <UserProvider>
               <GuruProvider>
                 <ShellProvider>
@@ -204,6 +211,7 @@ export default function RootLayout() {
                 </ShellProvider>
               </GuruProvider>
             </UserProvider>
+            </WheelProvider>
           </AuthProvider>
         </ThemeProvider>
       </I18nextProvider>
