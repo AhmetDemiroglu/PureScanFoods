@@ -68,6 +68,13 @@
         }
       ],
       "expo-tracking-transparency"
-    ]
+    ],
+    "owner": "ahmetdemiroglu",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3085fd30-ccc2-4e22-be2f-7d632e58b690"
+      }
+    }
   }
 }

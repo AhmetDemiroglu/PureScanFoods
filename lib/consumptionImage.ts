@@ -84,7 +84,7 @@ export const requestJarImageBase64 = async (
     const result: any = await callGemini(endpointFor("consumptionImage"), {
         contents: [{ parts: reqParts }],
         generationConfig: { responseModalities: ["IMAGE"] },
-    });
+    }, "image");
 
     const cand = result?.candidates?.[0];
     const parts = cand?.content?.parts || [];

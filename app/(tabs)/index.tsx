@@ -19,6 +19,7 @@ import { getScanHistoryFromDB, type ScanResult } from "../../lib/firestore";
 import { scanToResultData } from "../../lib/scanHistory";
 import { computeHomeLayout, LAST_SCAN_STRIP_SPACE } from "../../lib/heroLayout";
 import { callGemini } from "../../lib/api";
+import { reportError } from "../../lib/telemetry";
 import { TempStore } from "../../lib/tempStore";
 import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/prompt";
 import { endpointFor, extractText, jsonConfig } from "../../lib/aiModels";
@@ -286,12 +287,13 @@ export default function ScanScreen() {
       const systemPrompt = generateBarcodeDataPrompt(i18n.language, null, offPromptContext(productData));
 
       setProcessingStage(2);
-      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]));
+      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]), "analysis");
 
       processGeminiResult(apiResult, productData.image || null, productData);
 
     } catch (error) {
       console.error("Barcode Scan Error:", error);
+      void reportError("scan", error, { screen: "scan", detail: { method: "barcode_input" } });
       openErrorModal(
         t("errors.generic", { defaultValue: "Bir hata oluştu, lütfen tekrar deneyin." }),
         t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
@@ -328,12 +330,13 @@ export default function ScanScreen() {
       const systemPrompt = generateBarcodeDataPrompt(i18n.language, null, offPromptContext(productData));
 
       setProcessingStage(2);
-      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]));
+      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }]), "analysis");
 
       processGeminiResult(apiResult, productData.image || null, productData);
 
     } catch (error) {
       console.error("Camera Barcode Error:", error);
+      void reportError("scan", error, { screen: "scan", detail: { method: "barcode_camera" } });
       openErrorModal(
         t("errors.barcodeProcessing"),
         t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
@@ -362,13 +365,14 @@ export default function ScanScreen() {
       const combinedPrompt = `${basePrompt}\n\nAnalyze this ingredient list text:\n"${textInput}"`;
 
       setProcessingStage(1);
-      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: combinedPrompt }]));
+      const apiResult = await callGemini(endpointFor("analysis"), analysisRequest([{ text: combinedPrompt }]), "analysis");
 
       // Kullanıcının yazdığı metin de beyan kaynağıdır ("eser miktarda ... içerebilir" gibi).
       processGeminiResult(apiResult, null, undefined, { labelAllergenNotes: [textInput] });
 
     } catch (error) {
       console.error("Text Analyze Error:", error);
+      void reportError("scan", error, { screen: "scan", detail: { method: "text" } });
       openErrorModal(
         t("errors.generic", { defaultValue: "Bir hata oluştu." }),
         t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
@@ -440,6 +444,7 @@ export default function ScanScreen() {
 
     } catch (e) {
       console.error("Parsing Error:", e);
+      void reportError("scan", e, { screen: "scan", detail: { method: "parse" } });
       openErrorModal(
         t("errors.analysisFailed"),
         t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
@@ -491,7 +496,8 @@ export default function ScanScreen() {
     if (label.status === "ok") {
       const apiResult = await callGemini(
         endpointFor("analysis"),
-        analysisRequest([{ text: `${systemPrompt}\n\n${labelToAnalysisInput(label)}` }])
+        analysisRequest([{ text: `${systemPrompt}\n\n${labelToAnalysisInput(label)}` }]),
+        "analysis"
       );
       processGeminiResult(apiResult, shownUri, undefined, {
         labelAllergenNotes: label.allergenNotes,
@@ -501,11 +507,11 @@ export default function ScanScreen() {
     }
 
     console.warn("Label read failed, single-step fallback:", label.reason);
-    let apiResult: any = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }, imagePart]));
+    let apiResult: any = await callGemini(endpointFor("analysis"), analysisRequest([{ text: systemPrompt }, imagePart]), "analysis");
     if (!extractText(apiResult)) {
       apiResult = await callGemini(endpointFor("legacyFallback"), {
         contents: [{ role: "user", parts: [{ text: systemPrompt }, imagePart] }]
-      });
+      }, "analysis");
     }
     processGeminiResult(apiResult, shownUri, undefined);
   };
@@ -533,6 +539,7 @@ export default function ScanScreen() {
   };
   const shotFailed = (e: unknown) => {
     console.error("Çekim hatası:", e);
+    void reportError("scan", e, { screen: "scan", detail: { method: "photo" } });
     openErrorModal(
       t("errors.generic", { defaultValue: "Bir hata oluştu." }),
       t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
@@ -559,6 +566,7 @@ export default function ScanScreen() {
       }
     } catch (err) {
       console.error("Galeri Hatası:", err);
+      void reportError("scan", err, { screen: "scan", detail: { method: "gallery" } });
       openErrorModal(
         t("errors.imageLoad"),
         t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })

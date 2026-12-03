@@ -42,7 +42,7 @@ export async function readNutritionTable(photo: TablePhoto): Promise<any | null>
             parts: [{ text: TABLE_PROMPT }, { inlineData: { mimeType: "image/jpeg", data: base64 } }],
         }],
         generationConfig: jsonConfig("low", ANALYSIS_SCHEMA.properties.nutrition_facts),
-    });
+    }, "nutrition");
     const text = extractText(apiResult);
     if (!text) return null;
     try {

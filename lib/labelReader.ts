@@ -51,7 +51,7 @@ export const readIngredientLabel = async (base64Image: string): Promise<LabelRea
                 ],
             }],
             generationConfig: jsonConfig("low", LABEL_SCHEMA),
-        });
+        }, "label");
 
         const text = extractText(apiResult);
         if (!text) {

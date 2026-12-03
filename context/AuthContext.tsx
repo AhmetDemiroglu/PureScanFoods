@@ -24,6 +24,9 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { doc, onSnapshot, updateDoc, setDoc, serverTimestamp, deleteDoc, collection, getDocs, writeBatch } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { deleteUser } from "firebase/auth";
+import { DEFAULT_LIMITS, parseLimits, setLimits, type Limits } from "../lib/limits";
+import { deleteMyTelemetry, dropPushRegistration, syncInstall } from "../lib/telemetry";
+import { askPushPermission, currentPushState } from "../lib/push";
 
 interface AuthContextType {
     user: User | null;
@@ -104,6 +107,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [rawDeviceStats, setRawDeviceStats] = useState<any>(null);
     const [rawUserProfile, setRawUserProfile] = useState<UserProfile | null>(null);
     const [rawUserStats, setRawUserStats] = useState<any>(null);
+    // Haftalık sınırlar: varsayılan koda gömülü, config/app.limits varsa oradan (yönetim paneli).
+    const [limits, setLimitsState] = useState<Limits>(DEFAULT_LIMITS);
 
     const isWeekExpired = (weekStartDate: any): boolean => {
         if (weekStartDate === undefined) return true;
@@ -151,6 +156,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             iosClientId: "333478186372-45uk46nnrt7a99pu20567aas20noi6dd.apps.googleusercontent.com",
         });
     }, []);
+
+    // 0. SINIR AYARLARINI DİNLE (config/app.limits). Okunamazsa varsayılanlar geçerli kalır.
+    useEffect(() => {
+        if (!user) return;
+        const unsub = onSnapshot(doc(db, "config", "app"), (snap) => {
+            const next = parseLimits(snap.exists() ? (snap.data() as any)?.limits : undefined);
+            setLimits(next);
+            setLimitsState(next);
+        }, () => {});
+        return () => unsub();
+    }, [user]);
 
     // 1. CİHAZ LİMİTLERİNİ DİNLE (device_limits/{deviceId})
     useEffect(() => {
@@ -227,8 +243,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // 4. LİMİT HESAPLAMA MOTORU
     useEffect(() => {
         const deviceData = rawDeviceStats || { scanCount: 0, aiChatCount: 0 };
-        const deviceScanLimit = 3;
-        const deviceChatLimit = 5;
+        const deviceScanLimit = limits.deviceScan;
+        const deviceChatLimit = limits.deviceChat;
 
         // Ortak weekStartDate hesaplama helper'ı
         const getWeekStartDate = (source: any) => {
@@ -267,7 +283,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 aiChatCount: rawUserStats?.aiChatCount || 0,
                 aiChatLimit: 9999,
                 imageGenCount: Math.max(rawUserStats?.imageGenCount || 0, deviceData.imageGenCount || 0),
-                imageGenLimit: 10,
+                imageGenLimit: limits.premiumImage,
                 weekStartDate: new Date().toISOString(),
                 // Premium zaten sınırsız ve reklamsız: bonus ve boost hesapta kullanılmaz.
                 bonusScanCredits: 0,
@@ -280,7 +296,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         // STANDART KULLANICI KONTROLÜ - SCAN
-        const userScanLimit = 5;
+        const userScanLimit = limits.userScan;
         const userScanCount = rawUserStats?.scanCount || 0;
         const deviceScanCount = deviceData.scanCount || 0;
 
@@ -288,7 +304,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const userScanRemaining = userScanLimit - userScanCount;
 
         // STANDART KULLANICI KONTROLÜ - AI CHAT
-        const userChatLimit = 5;
+        const userChatLimit = limits.userChat;
         const userChatCount = rawUserStats?.aiChatCount || 0;
         const deviceChatCount = deviceData.aiChatCount || 0;
 
@@ -342,7 +358,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             adFreeBoost: boostActive,
         });
 
-    }, [rawDeviceStats, rawUserProfile, rawUserStats, user]);
+    }, [rawDeviceStats, rawUserProfile, rawUserStats, user, limits]);
 
     // --- AUTH ACTIONS ---
     const login = async (email: string, pass: string) => {
@@ -531,6 +547,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
         await batch.commit();
 
+        // Kurulum, hata ve kullanım kayıtları (sunucuda): oturum açıkken silinir.
+        await deleteMyTelemetry();
+
         // Delete Firebase Auth user
         try {
             await deleteUser(auth.currentUser!);
@@ -552,6 +571,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const logout = async () => {
         setLoading(true);
         try {
+            // Bildirim token'ı bu hesaptan ayrılır; çıkıştan sonra misafir oturumla yeniden kaydedilir.
+            await dropPushRegistration();
             await logoutRevenueCat();
             await signOut(auth);
             setUser(null);
@@ -637,6 +658,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // Premium durumu: RevenueCat öncelikli, Firebase VIP ikincil
     const isFirebaseVip = userProfile?.subscriptionStatus === "premium";
     const finalIsPremium = isRevenueCatPremium || isFirebaseVip;
+
+    // Kurulum kaydı ve bildirim: oturum hazır olunca günde bir kez (lib/telemetry.ts kendi içinde tekilleştirir).
+    // Giriş yapmış kullanıcıya bildirim izni burada sorulur (girişten sonra); misafire ikinci taramadan sonra
+    // (app/product-result.tsx). İlk açılışta izin penceresi çıkmaz.
+    const authUid = user?.uid;
+    const authAnonymous = user?.isAnonymous;
+    useEffect(() => {
+        if (!authUid || loading || !deviceId) return;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            const state = authAnonymous ? await currentPushState() : await askPushPermission();
+            if (cancelled) return;
+            await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied });
+        }, 4000);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [authUid, authAnonymous, loading, deviceId, finalIsPremium]);
 
     const value = {
         user,

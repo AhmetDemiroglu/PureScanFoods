@@ -782,7 +782,10 @@
         "barcodeProcessing": "Ocurrió un error al procesar el código.",
         "imageLoad": "Ocurrió un error al cargar la imagen.",
         "analysisFailed": "No se pudieron procesar los datos del análisis.",
-        "network": "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo."
+        "network": "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo.",
+        "crashTitle": "Algo salió mal",
+        "crashBody": "Se produjo un error inesperado y se registró. Puedes intentarlo de nuevo.",
+        "crashRetry": "Reintentar"
     },
     "limits": {
         "weekly_title": "Límite Semanal Alcanzado",

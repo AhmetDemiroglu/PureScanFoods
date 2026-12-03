@@ -1,4 +1,5 @@
 import { db } from "./firebase";
+import { getLimits } from "./limits";
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp, increment, collection, addDoc, getDocs, query, orderBy, limit, deleteDoc, startAfter, runTransaction } from "firebase/firestore";
 
 export interface UserProfile {
@@ -298,10 +299,7 @@ export const incrementAiChatCount = async (uid: string, deviceId: string | null)
 };
 
 // --- 5c. REKLAM İZLEYİNCE LİMİT GERİ VERME ---
-const DEVICE_SCAN_LIMIT = 3;
-const USER_SCAN_LIMIT = 5;
-const DEVICE_CHAT_LIMIT = 5;
-const USER_CHAT_LIMIT = 5;
+// Sınırlar yönetim panelinden değişebilir (lib/limits.ts); çağrı anındaki güncel değer kullanılır.
 
 export const grantBonusScan = async (uid: string, deviceId: string | null) => {
     try {
@@ -318,24 +316,24 @@ export const grantBonusScan = async (uid: string, deviceId: string | null) => {
             // === 2. SONRA TÜM YAZMALARI YAP ===
             if (uid && statsRef && statsSnap) {
                 if (!statsSnap.exists()) {
-                    console.log(`📊 User stats yok, oluşturuluyor. scanCount: 0 → 0 (limit: ${USER_SCAN_LIMIT})`);
+                    console.log(`📊 User stats yok, oluşturuluyor. scanCount: 0 → 0 (limit: ${getLimits().userScan})`);
                     transaction.set(statsRef, { 
                         scanCount: 0, 
                         weekStartDate: serverTimestamp() 
                     });
                 } else {
                     const currentVal = statsSnap.data()?.scanCount || 0;
-                    const newVal = currentVal >= USER_SCAN_LIMIT
-                        ? USER_SCAN_LIMIT - 1
+                    const newVal = currentVal >= getLimits().userScan
+                        ? getLimits().userScan - 1
                         : Math.max(0, currentVal - 1);
-                    console.log(`📊 User scanCount: ${currentVal} → ${newVal} (limit: ${USER_SCAN_LIMIT})`);
+                    console.log(`📊 User scanCount: ${currentVal} → ${newVal} (limit: ${getLimits().userScan})`);
                     transaction.update(statsRef, { scanCount: newVal });
                 }
             }
 
             if (deviceId && deviceRef && deviceSnap) {
                 if (!deviceSnap.exists()) {
-                    console.log(`📊 Device stats yok, oluşturuluyor. scanCount: 0 → 0 (limit: ${DEVICE_SCAN_LIMIT})`);
+                    console.log(`📊 Device stats yok, oluşturuluyor. scanCount: 0 → 0 (limit: ${getLimits().deviceScan})`);
                     transaction.set(deviceRef, { 
                         scanCount: 0, 
                         aiChatCount: 0,
@@ -344,10 +342,10 @@ export const grantBonusScan = async (uid: string, deviceId: string | null) => {
                     });
                 } else {
                     const currentVal = deviceSnap.data()?.scanCount || 0;
-                    const newVal = currentVal >= DEVICE_SCAN_LIMIT
-                        ? DEVICE_SCAN_LIMIT - 1
+                    const newVal = currentVal >= getLimits().deviceScan
+                        ? getLimits().deviceScan - 1
                         : Math.max(0, currentVal - 1);
-                    console.log(`📊 Device scanCount: ${currentVal} → ${newVal} (limit: ${DEVICE_SCAN_LIMIT})`);
+                    console.log(`📊 Device scanCount: ${currentVal} → ${newVal} (limit: ${getLimits().deviceScan})`);
                     transaction.update(deviceRef, { scanCount: newVal });
                 }
             } else if (!deviceId) {
@@ -376,24 +374,24 @@ export const grantBonusChat = async (uid: string, deviceId: string | null) => {
             // === 2. SONRA TÜM YAZMALARI YAP ===
             if (uid && statsRef && statsSnap) {
                 if (!statsSnap.exists()) {
-                    console.log(`📊 User stats yok, oluşturuluyor. aiChatCount: 0 → 0 (limit: ${USER_CHAT_LIMIT})`);
+                    console.log(`📊 User stats yok, oluşturuluyor. aiChatCount: 0 → 0 (limit: ${getLimits().userChat})`);
                     transaction.set(statsRef, { 
                         aiChatCount: 0, 
                         weekStartDate: serverTimestamp() 
                     });
                 } else {
                     const currentVal = statsSnap.data()?.aiChatCount || 0;
-                    const newVal = currentVal >= USER_CHAT_LIMIT
-                        ? USER_CHAT_LIMIT - 1
+                    const newVal = currentVal >= getLimits().userChat
+                        ? getLimits().userChat - 1
                         : Math.max(0, currentVal - 1);
-                    console.log(`📊 User aiChatCount: ${currentVal} → ${newVal} (limit: ${USER_CHAT_LIMIT})`);
+                    console.log(`📊 User aiChatCount: ${currentVal} → ${newVal} (limit: ${getLimits().userChat})`);
                     transaction.update(statsRef, { aiChatCount: newVal });
                 }
             }
 
             if (deviceId && deviceRef && deviceSnap) {
                 if (!deviceSnap.exists()) {
-                    console.log(`📊 Device stats yok, oluşturuluyor. aiChatCount: 0 → 0 (limit: ${DEVICE_CHAT_LIMIT})`);
+                    console.log(`📊 Device stats yok, oluşturuluyor. aiChatCount: 0 → 0 (limit: ${getLimits().deviceChat})`);
                     transaction.set(deviceRef, { 
                         scanCount: 0, 
                         aiChatCount: 0,
@@ -402,10 +400,10 @@ export const grantBonusChat = async (uid: string, deviceId: string | null) => {
                     });
                 } else {
                     const currentVal = deviceSnap.data()?.aiChatCount || 0;
-                    const newVal = currentVal >= DEVICE_CHAT_LIMIT
-                        ? DEVICE_CHAT_LIMIT - 1
+                    const newVal = currentVal >= getLimits().deviceChat
+                        ? getLimits().deviceChat - 1
                         : Math.max(0, currentVal - 1);
-                    console.log(`📊 Device aiChatCount: ${currentVal} → ${newVal} (limit: ${DEVICE_CHAT_LIMIT})`);
+                    console.log(`📊 Device aiChatCount: ${currentVal} → ${newVal} (limit: ${getLimits().deviceChat})`);
                     transaction.update(deviceRef, { aiChatCount: newVal });
                 }
             } else if (!deviceId) {

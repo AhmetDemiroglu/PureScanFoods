@@ -782,7 +782,10 @@
         "barcodeProcessing": "Barkod işlenirken hata oluştu.",
         "imageLoad": "Görsel yüklenirken hata oluştu.",
         "analysisFailed": "Analiz verisi işlenemedi.",
-        "network": "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+        "network": "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+        "crashTitle": "Bir şeyler ters gitti",
+        "crashBody": "Beklenmeyen bir hata oluştu. Hata kaydedildi. Yeniden deneyebilirsiniz.",
+        "crashRetry": "Yeniden dene"
     },
     "limits": {
         "weekly_title": "Haftalık Limit Doldu",

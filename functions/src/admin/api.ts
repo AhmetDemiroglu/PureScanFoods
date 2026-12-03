@@ -520,17 +520,30 @@ export const handlers: Record<string, Handler> = {
     },
 
     /* ───── Ayarlar ───── */
+    // Sınırlar config/app belgesinin "limits" alanında durur: o belge istemciye açık (sürüm kapısı da oradan okur),
+    // ayrı belge için kural değişikliği gerekmez. Fiyat tablosu (config/pricing) istemciye kapalıdır.
     "config.get": async ({ db }, p) => {
         const name = CONFIG_NAMES.has(p.name) ? String(p.name) : bad("Ayar adı geçersiz");
-        return { name, data: plain((await db.doc(`config/${name}`).get()).data() || null) };
+        if (name === "limits") {
+            const app = (await db.doc("config/app").get()).data() || {};
+            return { name, data: app.limits ? plain({ ...app.limits, updatedAt: app.limitsUpdatedAt ?? null }) : null };
+        }
+        const data = (await db.doc(`config/${name}`).get()).data() || null;
+        if (name === "app" && data) {
+            const { limits: _l, limitsUpdatedAt: _u, ...rest } = data;
+            return { name, data: plain(rest) };
+        }
+        return { name, data: plain(data) };
     },
     "config.save": async ({ db, actor }, p) => {
         const name = CONFIG_NAMES.has(p.name) ? String(p.name) : bad("Ayar adı geçersiz");
         const doc = cleanConfig(name, p.data || {});
-        const ref = db.doc(`config/${name}`);
+        const ref = db.doc(name === "limits" ? "config/app" : `config/${name}`);
         const before = (await ref.get()).data() || null;
-        await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() });
-        await audit(db, actor, "config.save", ref.path, { before: plain(before), after: doc });
+        if (name === "limits") await ref.set({ limits: doc, limitsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        else if (name === "app") await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        else await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() });
+        await audit(db, actor, "config.save", name === "limits" ? "config/app.limits" : ref.path, { before: plain(name === "limits" ? before?.limits ?? null : before), after: doc });
         return { ok: true };
     },
 

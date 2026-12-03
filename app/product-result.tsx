@@ -30,6 +30,8 @@ import { buildDecision, factsOf, legacyFields, applyNutritionTable, ENGINE_VERSI
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
+import { askPushPermission, shouldAskAfterScan } from "../lib/push";
+import { reportError, syncInstall } from "../lib/telemetry";
 import { readNutritionTable, type TablePhoto } from "../lib/nutritionTableReader";
 import { useCameraPermissions } from "expo-camera";
 import ScanCamera, { type CameraShot } from "../components/scan/ScanCamera";
@@ -379,8 +381,17 @@ export default function ProductResultScreen() {
                 });
                 if (newScanId) setSavedScanId(newScanId);
                 TempStore.markSaved();
+                // Misafir kullanıcıya bildirim izni ikinci taramadan sonra sorulur (ilk sonuçta tanıtım turu var).
+                // Giriş yapmış kullanıcıya girişten sonra sorulur (context/AuthContext.tsx).
+                if (user.isAnonymous && (await shouldAskAfterScan())) {
+                    setTimeout(async () => {
+                        const state = await askPushPermission();
+                        await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied });
+                    }, 2500);
+                }
             } catch (error) {
                 console.error("CRITICAL SCAN ERROR:", error);
+                void reportError("scan", error, { screen: "product-result", detail: { method: "save" } });
             }
         };
         saveScan();

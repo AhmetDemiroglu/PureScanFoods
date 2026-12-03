@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { I18nextProvider } from "react-i18next";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -26,6 +27,13 @@ import { TourProvider } from "../components/tour/TourContext";
 import { ShellProvider } from "../context/ShellContext";
 import { WheelProvider } from "../context/WheelContext";
 import AppShellSidebar from "../components/shell/AppShellSidebar";
+import ErrorBoundary from "../components/ui/ErrorBoundary";
+import { configurePush, linkOf } from "../lib/push";
+import { installGlobalErrorHandler } from "../lib/telemetry";
+
+// Yakalanmamış hatalar kaydedilir; ön plandaki bildirimler görünür olur. İzin burada İSTENMEZ.
+installGlobalErrorHandler();
+configurePush();
 
 // Yerel açılış ekranı, hareketli açılışın ilk karesi çizilene kadar kalır (geçiş görünmesin).
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -102,6 +110,28 @@ function AppShell() {
   useEffect(() => {
     preloadAds();
   }, []);
+
+  // Bildirime dokunulunca taşıdığı ekran açılır. Uygulama kapalıyken dokunulan bildirim (soğuk açılış)
+  // açılış animasyonu bittikten sonra işlenir; aynı bildirim iki kez açılmaz.
+  const router = useRouter();
+  useEffect(() => {
+    if (!splashDone || hasAcceptedDisclaimer !== true) return;
+    let handled = "";
+    const open = (response: Notifications.NotificationResponse | null | undefined) => {
+      const id = response?.notification?.request?.identifier || "";
+      const link = linkOf(response);
+      if (!link || (id && id === handled)) return;
+      handled = id;
+      try {
+        router.push(link as any);
+      } catch {
+        // Tanınmayan yol: uygulama olduğu ekranda kalır.
+      }
+    };
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [splashDone, hasAcceptedDisclaimer, router]);
 
   useEffect(() => {
     let mounted = true;
@@ -200,6 +230,7 @@ function AppShell() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <ErrorBoundary>
       <I18nextProvider i18n={i18n}>
         <ThemeProvider>
           <AuthProvider>
@@ -215,6 +246,7 @@ export default function RootLayout() {
           </AuthProvider>
         </ThemeProvider>
       </I18nextProvider>
+      </ErrorBoundary>
     </GestureHandlerRootView>
   );
 }

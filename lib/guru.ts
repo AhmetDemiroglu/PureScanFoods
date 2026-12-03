@@ -187,7 +187,7 @@ ${
     const response = await callGemini(endpointFor("guru"), {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
-    });
+    }, "guru");
 
     const resultText = extractText(response);
     if (!resultText) throw new Error("Guru: empty response");

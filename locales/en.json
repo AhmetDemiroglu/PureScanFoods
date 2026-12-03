@@ -782,7 +782,10 @@
         "barcodeProcessing": "An error occurred while processing the barcode.",
         "imageLoad": "An error occurred while loading the image.",
         "analysisFailed": "Analysis data could not be processed.",
-        "network": "Could not connect. Check your internet connection and try again."
+        "network": "Could not connect. Check your internet connection and try again.",
+        "crashTitle": "Something went wrong",
+        "crashBody": "An unexpected error occurred and was reported. You can try again.",
+        "crashRetry": "Try again"
     },
     "limits": {
         "weekly_title": "Weekly Limit Reached",
