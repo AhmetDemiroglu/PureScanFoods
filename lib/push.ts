@@ -12,6 +12,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export type PushState = { token: string | null; denied: boolean };
 
+// Arayüz hazır işareti: açılış animasyonu bitti, sözleşme kabul edildi, takip izni (ATT) kararı verildi.
+// Bildirim izni penceresi bundan ÖNCE açılmaz: iOS aynı anda iki sistem penceresinden birini sessizce düşürür.
+let uiSettled = false;
+const settledWaiters: Array<() => void> = [];
+export function markUiSettled(): void {
+    if (uiSettled) return;
+    uiSettled = true;
+    settledWaiters.splice(0).forEach((fn) => fn());
+}
+export function whenUiSettled(): Promise<void> {
+    return uiSettled ? Promise.resolve() : new Promise((resolve) => settledWaiters.push(resolve));
+}
+
 /** Ön plandayken gelen bildirim de görünür. Uygulama açılışında bir kez çağrılır. */
 export function configurePush(): void {
     Notifications.setNotificationHandler({

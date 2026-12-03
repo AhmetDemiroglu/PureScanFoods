@@ -60,7 +60,7 @@ export default function Revenue() {
                 </>
             }
         >
-            {data.rev.length === 0 && data.events.length === 0 && <Notice>Abonelik geliri RevenueCat bağlantısı kurulduğu günden itibaren dolar. Önceki dönemin geliri RevenueCat panelinde durur.</Notice>}
+            {data.rev.length === 0 && data.events.length === 0 && <Notice>Abonelik geliri ve abone sayısı RevenueCat bağlantısı kurulduğu günden sonraki olaylardan oluşur. Bağlantıdan önce başlamış abonelikler ilk yenilemelerinde görünür. Önceki dönem RevenueCat panelinde durur.</Notice>}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat label="Abonelik geliri" value={fmtUsd(subs)} sub={`${fmtInt(sum("newSubs"))} yeni, ${fmtInt(sum("renewals"))} yenileme, ${fmtInt(sum("cancels"))} iptal`} tone="success" />
                 <Stat label="Reklam geliri" value={fmtUsd(ads)} sub={`${fmtInt(impressions)} gösterim`} tone="success" />

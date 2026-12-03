@@ -75,7 +75,7 @@ export default function Campaigns() {
             ) : (
                 <>
                     <Notice>
-                        Bir paylaşımın kaç kişi getirdiğini ölçmek için tanıtım bağlantısının sonuna etiket ekleyin: <span className="font-mono">purescan-foods.septimuslab.com/?c=INSTAGRAM</span>. Etiket harf, rakam, tire ve alt çizgiden oluşur, en çok 32 karakter. Ziyaret ve mağaza tıklaması bu etiketle sayılır. Mağazadan sonraki kurulum adımı iOS'ta bağlantıya bağlanamaz.
+                        Bir paylaşımın kaç kişi getirdiğini ölçmek için tanıtım bağlantısının sonuna etiket ekleyin: <span className="font-mono">purescan-foods.septimuslab.com/?c=INSTAGRAM</span>. Etiket harf, rakam, tire ve alt çizgiden oluşur, en çok 32 karakter. Ziyaret ve mağaza tıklaması bu etiketle sayılır. Tanıtım sayfası telefonda 3 saniye sonra mağazaya kendisi yönlendirir: bu yüzden oradaki mağaza tıklaması ziyaret sayısına yakın çıkar. Mağazadan sonraki kurulum adımı iOS'ta bağlantıya bağlanamaz.
                     </Notice>
                     <DataTable columns={linkColumns} rows={sources} rowKey={(r) => r.key} loading={links.loading} error={links.error} retry={links.reload} empty="Bu aralıkta bağlantı ziyareti yok." />
                 </>

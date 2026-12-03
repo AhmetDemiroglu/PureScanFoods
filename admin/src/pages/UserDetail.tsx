@@ -66,7 +66,7 @@ export default function UserDetail() {
                 <Link to="/users" className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-[13px] font-semibold text-muted hover:bg-soft hover:text-text"><ArrowLeft size={15} /> Kullanıcılar</Link>
                 <h2 className="min-w-0 flex-1 truncate font-display text-xl">{name}</h2>
                 {rc && <Badge tone="success">Abone</Badge>}
-                {vip && <Badge tone="primary">Elle premium{p.premiumUntil ? `, ${fmtDate(p.premiumUntil)} tarihine kadar` : ", süresiz"}</Badge>}
+                {vip && <Badge tone="primary">Elle premium{data.grant?.until ? `, ${fmtDate(data.grant.until)} tarihine kadar` : ", süresiz"}</Badge>}
                 {!rc && !vip && <Badge>Ücretsiz</Badge>}
                 <Button size="sm" onClick={() => setCreditOpen(true)}><Gift size={15} /> Hak ekle</Button>
                 {vip ? <Button size="sm" variant="danger" onClick={revoke} loading={busy === "revoke"}>Premium'u geri al</Button> : <Button size="sm" variant="primary" onClick={() => setPremiumOpen(true)}><Crown size={15} /> Premium ver</Button>}
@@ -93,7 +93,7 @@ export default function UserDetail() {
                         <Row label="Beslenme tercihi">{(p.dietaryPreferences || []).join(", ") || "-"}</Row>
                         <Row label="Alerjenler">{(p.allergens || []).join(", ") || "-"}</Row>
                         {Array.isArray(p.linkedFrom) && p.linkedFrom.length > 0 && <Row label="Önceki misafir hesabı">{p.linkedFrom.map((x: string) => <Link key={x} to={`/users/${x}`} className="block font-mono text-xs text-primary">{x}</Link>)}</Row>}
-                        {p.premiumNote && <Row label="Premium notu">{p.premiumNote}</Row>}
+                        {data.grant?.note && <Row label="Premium notu">{data.grant.note}</Row>}
                     </div>
                 </Card>
 

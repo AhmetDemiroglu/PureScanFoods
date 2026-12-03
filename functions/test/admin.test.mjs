@@ -17,7 +17,7 @@ const { isBot, cleanKey, storeUrl } = trackPkg;
 const { isExpoToken, pickLocalized, cleanLink, matchesAudience, buildMessages, sendToTargets } = pushPkg;
 const { parseRcEvent, countsAsRevenue, parseAdmobReport } = revenuePkg;
 const { parseInstall, parseErrorReport, fingerprintOf } = telemetryPkg;
-const { countUsers } = rollupPkg;
+const { countUsers, expirePremium } = rollupPkg;
 const { buildCampaignDoc, handleAdmin, handlers } = apiPkg;
 const { parseCampaign } = campaignsPkg;
 
@@ -207,4 +207,25 @@ test("kampanya formu: kurulan belge parseCampaign'den geçer, eksik ödül geçm
     assert.equal(parseCampaign("TESTAY1", buildCampaignDoc({ active: true, type: "store_offer", reward: {} })), null);
     assert.throws(() => buildCampaignDoc({ type: "baska" }), /Tür geçersiz/);
     assert.throws(() => buildCampaignDoc({ type: "scan_credits", reward: { credits: 1 }, startAt: "2027-02-01", endAt: "2027-01-01" }), /Bitiş/);
+});
+
+test("premium süresi: bitiş sunucuya özel belgeden okunur, süresi dolan ücretsize döner ve kayıt silinir", async () => {
+    const writes = [];
+    const deleted = [];
+    const db = {
+        collection: (name) => ({
+            where: (field, op) => ({
+                get: async () => {
+                    assert.equal(name, "premium_grants");
+                    assert.equal(field, "until");
+                    assert.equal(op, "<=");
+                    return { docs: [{ id: "u1", ref: { delete: async () => deleted.push("u1") } }, { id: "u2", ref: { delete: async () => deleted.push("u2") } }] };
+                },
+            }),
+        }),
+        doc: (path) => ({ set: async (data, opts) => writes.push([path, data, opts]) }),
+    };
+    assert.equal(await expirePremium(db), 2);
+    assert.deepEqual(writes, [["users/u1", { subscriptionStatus: "free" }, { merge: true }], ["users/u2", { subscriptionStatus: "free" }, { merge: true }]]);
+    assert.deepEqual(deleted, ["u1", "u2"]);
 });

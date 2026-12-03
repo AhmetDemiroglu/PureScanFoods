@@ -26,7 +26,7 @@ import { db } from "../lib/firebase";
 import { deleteUser } from "firebase/auth";
 import { DEFAULT_LIMITS, parseLimits, setLimits, type Limits } from "../lib/limits";
 import { deleteMyTelemetry, dropPushRegistration, syncInstall } from "../lib/telemetry";
-import { askPushPermission, currentPushState } from "../lib/push";
+import { askPushPermission, currentPushState, whenUiSettled } from "../lib/push";
 
 interface AuthContextType {
     user: User | null;
@@ -667,14 +667,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     useEffect(() => {
         if (!authUid || loading || !deviceId) return;
         let cancelled = false;
-        const timer = setTimeout(async () => {
+        (async () => {
+            // Açılış, sözleşme ve takip izni bitmeden izin penceresi açılmaz (app/_layout.tsx markUiSettled).
+            await whenUiSettled();
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            if (cancelled) return;
             const state = authAnonymous ? await currentPushState() : await askPushPermission();
             if (cancelled) return;
             await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied });
-        }, 4000);
+        })();
         return () => {
             cancelled = true;
-            clearTimeout(timer);
         };
     }, [authUid, authAnonymous, loading, deviceId, finalIsPremium]);
 

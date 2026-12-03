@@ -81,7 +81,7 @@ export default function Push() {
                             <Field label="Plan"><Select value={plan} onChange={(e) => { setPlan(e.target.value); setCount(null); }}><option value="all">Hepsi</option><option value="free">Ücretsiz</option><option value="premium">Premium</option></Select></Field>
                             <Field label="Cihaz dili"><Select value={audLang} onChange={(e) => { setAudLang(e.target.value); setCount(null); }}><option value="">Hepsi</option><option value="tr">Türkçe</option><option value="en">İngilizce</option><option value="es">İspanyolca</option></Select></Field>
                         </div>
-                        <p className="text-xs text-faint">Her cihaza kendi dilindeki metin gider. O dil boşsa İngilizce, o da boşsa dolu olan ilk dil gönderilir. Dolu diller: {filled.map((l) => l.label).join(", ") || "yok"}.</p>
+                        <p className="text-xs text-faint">"Kendime dene" yalnız uygulamada bu yönetici hesabıyla giriş yapılmış cihazlara gönderir. Her cihaza kendi dilindeki metin gider. O dil boşsa İngilizce, o da boşsa dolu olan ilk dil gönderilir. Dolu diller: {filled.map((l) => l.label).join(", ") || "yok"}.</p>
                         <div className="flex flex-wrap items-center gap-2">
                             <Button onClick={preview} loading={busy === "preview"}>Kitleyi say</Button>
                             {count !== null && <span className="num text-[13px] font-semibold">{fmtInt(count)} cihaz</span>}

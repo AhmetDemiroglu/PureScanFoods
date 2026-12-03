@@ -28,7 +28,7 @@ import { ShellProvider } from "../context/ShellContext";
 import { WheelProvider } from "../context/WheelContext";
 import AppShellSidebar from "../components/shell/AppShellSidebar";
 import ErrorBoundary from "../components/ui/ErrorBoundary";
-import { configurePush, linkOf } from "../lib/push";
+import { configurePush, linkOf, markUiSettled } from "../lib/push";
 import { installGlobalErrorHandler } from "../lib/telemetry";
 
 // Yakalanmamış hatalar kaydedilir; ön plandaki bildirimler görünür olur. İzin burada İSTENMEZ.
@@ -159,6 +159,11 @@ function AppShell() {
       ensureTrackingDecision().finally(() => setTrackingSettled(true));
     }
   }, [splashDone, hasAcceptedDisclaimer]);
+
+  // Bildirim izni ve kurulum kaydı bu işaretten sonra çalışır (context/AuthContext.tsx).
+  useEffect(() => {
+    if (splashDone && hasAcceptedDisclaimer === true && trackingSettled) markUiSettled();
+  }, [splashDone, hasAcceptedDisclaimer, trackingSettled]);
 
   const handleOnboardingAccept = () => {
     // Ekran ANINDA kapanır, kayıt arkada yazılır (depolama yavaşken düğme tepkisiz kalmasın).

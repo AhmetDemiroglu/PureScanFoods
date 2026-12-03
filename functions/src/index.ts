@@ -579,7 +579,13 @@ export const rcWebhook = onRequest(
 export const nightlyRollup = onSchedule(
     { region: REGION, schedule: "15 0 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 540, memory: "1GiB" },
     async () => {
-        await runDailyRollup(getFirestore(), getAuth());
+        try {
+            await runDailyRollup(getFirestore(), getAuth());
+        } catch (error: any) {
+            // Zamanlanmış işin hatası panelin Hatalar ekranına düşer; iş yine başarısız sayılır (yeniden denenir).
+            await logServerError(getFirestore(), "job", `nightlyRollup: ${String(error?.message || error)}`);
+            throw error;
+        }
     },
 );
 
@@ -588,8 +594,13 @@ export const admobDaily = onSchedule(
     { region: REGION, schedule: "40 9 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 120, memory: "256MiB", secrets: ADMOB_SECRETS },
     async () => {
         const today = istanbulDay();
-        const n = await syncAdmob(getFirestore(), admobConfig(), addDays(today, -3), today);
-        logger.info(`admobDaily: ${n} gün yazıldı`);
+        try {
+            const n = await syncAdmob(getFirestore(), admobConfig(), addDays(today, -3), today);
+            logger.info(`admobDaily: ${n} gün yazıldı`);
+        } catch (error: any) {
+            await logServerError(getFirestore(), "job", `admobDaily: ${String(error?.message || error)}`);
+            throw error;
+        }
     },
 );
 
@@ -597,8 +608,13 @@ export const maintenance = onSchedule(
     { region: REGION, schedule: "every 30 minutes", timeoutSeconds: 300, memory: "512MiB" },
     async () => {
         const db = getFirestore();
-        const expired = await expirePremium(db).catch((e) => { logger.error("expirePremium failed:", e?.message || e); return 0; });
-        const receipts = await checkReceipts(db).catch((e) => { logger.error("checkReceipts failed:", e?.message || e); return 0; });
+        const failed = async (name: string, e: any) => {
+            logger.error(`${name} failed:`, e?.message || e);
+            await logServerError(db, "job", `${name}: ${String(e?.message || e)}`);
+            return 0;
+        };
+        const expired = await expirePremium(db).catch((e) => failed("expirePremium", e));
+        const receipts = await checkReceipts(db).catch((e) => failed("checkReceipts", e));
         if (expired || receipts) logger.info(`maintenance: premium süresi dolan ${expired}, makbuzu denetlenen gönderim ${receipts}`);
     },
 );

@@ -124,15 +124,17 @@ async function campaignSummary(db: Firestore, id: string, data: Record<string, u
 
 /* ───── Kullanıcılar ───── */
 
-async function premiumUidSet(db: Firestore): Promise<{ vip: Set<string>; rc: Set<string> }> {
-    const [vip, rc] = await Promise.all([
+async function premiumUidSet(db: Firestore): Promise<{ vip: Set<string>; rc: Set<string>; until: Map<string, number | null> }> {
+    const [vip, rc, grants] = await Promise.all([
         db.collection("users").where("subscriptionStatus", "==", "premium").select().get(),
         db.collection("users").where("rc.entitled", "==", true).select().get(),
+        db.collection("premium_grants").select("until").get(),
     ]);
-    return { vip: new Set(vip.docs.map((d) => d.id)), rc: new Set(rc.docs.map((d) => d.id)) };
+    const until = new Map<string, number | null>(grants.docs.map((d) => [d.id, (d.get("until") as Timestamp | null)?.toMillis?.() ?? null]));
+    return { vip: new Set(vip.docs.map((d) => d.id)), rc: new Set(rc.docs.map((d) => d.id)), until };
 }
 
-function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { vip: Set<string>; rc: Set<string> }): Record<string, unknown> {
+function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { vip: Set<string>; rc: Set<string>; until: Map<string, number | null> }): Record<string, unknown> {
     return {
         uid: u.uid,
         email: u.email || doc?.email || "",
@@ -144,7 +146,7 @@ function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { 
         disabled: u.disabled,
         vip: sets.vip.has(u.uid),
         rc: sets.rc.has(u.uid),
-        premiumUntil: plain(doc?.premiumUntil ?? null),
+        premiumUntil: sets.until.get(u.uid) ?? null,
         platform: doc?.platform || "",
         appVersion: doc?.appVersion || "",
         lang: doc?.lang || "",
@@ -284,8 +286,10 @@ export const handlers: Record<string, Handler> = {
             if (m) aiCost += (prompt / 1e6) * m.inputPerM + (out / 1e6) * m.outputPerM;
         }
         const data = userSnap.data() || {};
+        const grant = (await db.doc(`premium_grants/${uid}`).get()).data() || null;
         return {
             uid,
+            grant: plain(grant),
             auth: record ? liteOf(record) : null,
             profile: plain(data),
             weekly: plain(weekly.data() || null),
@@ -312,17 +316,15 @@ export const handlers: Record<string, Handler> = {
         const ref = db.doc(`users/${uid}`);
         const before = (await ref.get()).data() || {};
         const until = days === null ? null : Timestamp.fromMillis(Date.now() + days * 86400000);
-        await ref.set(
-            {
-                subscriptionStatus: "premium",
-                premiumSource: "admin",
-                premiumUntil: until ?? FieldValue.delete(),
-                premiumNote: typeof p.note === "string" ? p.note.slice(0, 300) : "",
-                premiumGrantedAt: FieldValue.serverTimestamp(),
-                premiumGrantedBy: actor.uid,
-            },
-            { merge: true },
-        );
+        // Süre ve not kullanıcı belgesine YAZILMAZ: kullanıcı kendi belgesini düzenleyebilir, bitiş tarihini silip
+        // premium'u kalıcı yapabilirdi. Kayıt yalnız sunucunun eriştiği premium_grants/{uid} belgesinde durur.
+        await db.doc(`premium_grants/${uid}`).set({
+            until,
+            note: typeof p.note === "string" ? p.note.slice(0, 300) : "",
+            grantedAt: FieldValue.serverTimestamp(),
+            grantedBy: actor.uid,
+        });
+        await ref.set({ subscriptionStatus: "premium" }, { merge: true });
         await audit(db, actor, "users.setPremium", `users/${uid}`, { days, before: before.subscriptionStatus || "free" });
         return { ok: true, until: until ? until.toMillis() : null };
     },
@@ -330,11 +332,11 @@ export const handlers: Record<string, Handler> = {
         const uid = uidOf(p);
         const ref = db.doc(`users/${uid}`);
         const before = (await ref.get()).data() || {};
-        await ref.set(
-            { subscriptionStatus: "free", premiumSource: FieldValue.delete(), premiumUntil: FieldValue.delete(), premiumRevokedAt: FieldValue.serverTimestamp() },
-            { merge: true },
-        );
-        await audit(db, actor, "users.revokePremium", `users/${uid}`, { before: before.subscriptionStatus || "free", until: plain(before.premiumUntil ?? null) });
+        const grantRef = db.doc(`premium_grants/${uid}`);
+        const grant = (await grantRef.get()).data() || null;
+        await ref.set({ subscriptionStatus: "free" }, { merge: true });
+        await grantRef.delete();
+        await audit(db, actor, "users.revokePremium", `users/${uid}`, { before: before.subscriptionStatus || "free", until: plain(grant?.until ?? null) });
         return { ok: true };
     },
     "users.addCredits": async ({ db, actor }, p) => {

@@ -230,14 +230,24 @@ export async function buildDay(db: Firestore, auth: Auth, day: string, opts: { l
     const rewards: Record<string, number> = {};
     for (const d of ledgerSnap.docs) bump(rewards, `${d.get("source") || "?"}:${d.get("type") || "?"}`);
 
-    const installs = await aggregateInstalls(db, day);
+    let installs: unknown = await aggregateInstalls(db, day);
+    let userCounts = countUsers(users, day, opts.live);
+    if (!opts.live) {
+        // Geçmiş gün yeniden hesaplanıyor: etkin kullanıcı ve kurulum etkinliği o gün ölçülmüştü, bugünden
+        // yeniden üretilemez. Eski belgede varsa korunur, yoksa null kalır.
+        const prev = (await db.doc(`stats_daily/${day}`).get()).data() as Record<string, any> | undefined;
+        if (prev?.users && prev.users.active7 !== null && prev.users.active7 !== undefined) {
+            userCounts = { ...userCounts, active1: prev.users.active1 ?? null, active7: prev.users.active7, active30: prev.users.active30 ?? null, activeRegistered7: prev.users.activeRegistered7 ?? null };
+        }
+        if (prev?.installs) installs = prev.installs;
+    }
     const rev = (revSnap.data() || {}) as Record<string, any>;
     const admob = (admobSnap.data() || {}) as Record<string, any>;
 
     const doc: Record<string, unknown> = {
         day,
         live: opts.live,
-        users: countUsers(users, day, opts.live),
+        users: userCounts,
         scans,
         feedback,
         ai: {
@@ -288,16 +298,12 @@ export async function purgeOrphans(db: Firestore, users: AuthUserLite[]): Promis
 
 /** Süresi dolan elle verilmiş premium kayıtlarını ücretsize çevirir. Kaç kayıt değiştiğini döner. */
 export async function expirePremium(db: Firestore, now: Date = new Date()): Promise<number> {
-    const snap = await db.collection("users").where("premiumUntil", "<=", Timestamp.fromDate(now)).get();
+    // Bitiş tarihi premium_grants/{uid} belgesindedir (istemciye kapalı): kullanıcı onu değiştiremez.
+    const snap = await db.collection("premium_grants").where("until", "<=", Timestamp.fromDate(now)).get();
     let n = 0;
     for (const doc of snap.docs) {
-        if (doc.get("premiumSource") !== "admin") continue;
-        await doc.ref.update({
-            subscriptionStatus: "free",
-            premiumUntil: FieldValue.delete(),
-            premiumSource: FieldValue.delete(),
-            premiumExpiredAt: FieldValue.serverTimestamp(),
-        });
+        await db.doc(`users/${doc.id}`).set({ subscriptionStatus: "free" }, { merge: true });
+        await doc.ref.delete();
         n++;
     }
     return n;
