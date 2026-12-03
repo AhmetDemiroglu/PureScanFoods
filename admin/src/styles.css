@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/dm-serif-display";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Renkler uygulamanın temasından alınır (constants/colors.ts). */
+:root {
+    --c-bg: #fffaf5;
+    --c-card: #ffffff;
+    --c-soft: #f5efe8;
+    --c-softer: #fbf8f4;
+    --c-text: #1f1611;
+    --c-muted: #76675a;
+    --c-faint: #a99a8c;
+    --c-border: #efe4d8;
+    --c-primary: #f2600c;
+    --c-primary-deep: #d9480a;
+    --c-primary-soft: rgba(242, 96, 12, 0.1);
+    --c-success: #10b981;
+    --c-error: #ef4444;
+    --c-warning: #f59e0b;
+    --c-info: #3b82f6;
+    --shadow-card: 0 2px 6px rgba(42, 26, 14, 0.06);
+    --shadow-pop: 0 12px 28px rgba(42, 26, 14, 0.14);
+    --glass-tint-a: rgba(255, 255, 255, 0.28);
+    --glass-tint-b: rgba(250, 247, 238, 0.16);
+    --glass-line: rgba(255, 255, 255, 0.85);
+    --glass-edge: rgba(42, 31, 24, 0.1);
+    color-scheme: light;
+}
+.dark {
+    --c-bg: #15100c;
+    --c-card: #221912;
+    --c-soft: #2a2019;
+    --c-softer: #1c1510;
+    --c-text: #fbf7f2;
+    --c-muted: #b3a496;
+    --c-faint: #6e5f52;
+    --c-border: #382a1f;
+    --c-primary: #ff8b3d;
+    --c-primary-deep: #e2550b;
+    --c-primary-soft: rgba(255, 139, 61, 0.16);
+    --c-success: #34d399;
+    --c-error: #f87171;
+    --c-warning: #fbbf24;
+    --c-info: #60a5fa;
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow-pop: 0 12px 28px rgba(0, 0, 0, 0.5);
+    --glass-tint-a: rgba(255, 255, 255, 0.1);
+    --glass-tint-b: rgba(255, 255, 255, 0.035);
+    --glass-line: rgba(255, 255, 255, 0.5);
+    --glass-edge: rgba(255, 255, 255, 0.08);
+    color-scheme: dark;
+}
+
+@theme inline {
+    --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
+    --color-bg: var(--c-bg);
+    --color-card: var(--c-card);
+    --color-soft: var(--c-soft);
+    --color-softer: var(--c-softer);
+    --color-text: var(--c-text);
+    --color-muted: var(--c-muted);
+    --color-faint: var(--c-faint);
+    --color-line: var(--c-border);
+    --color-primary: var(--c-primary);
+    --color-primary-deep: var(--c-primary-deep);
+    --color-primary-soft: var(--c-primary-soft);
+    --color-success: var(--c-success);
+    --color-error: var(--c-error);
+    --color-warning: var(--c-warning);
+    --color-info: var(--c-info);
+    --radius-chip: 10px;
+    --radius-control: 14px;
+    --radius-card: 20px;
+    --radius-sheet: 28px;
+    --shadow-card: var(--shadow-card);
+    --shadow-pop: var(--shadow-pop);
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+body {
+    margin: 0;
+    background: var(--c-bg);
+    color: var(--c-text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+}
+button {
+    cursor: pointer;
+}
+button:disabled {
+    cursor: not-allowed;
+}
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-border) transparent;
+}
+.num {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Cam üst çubuk: taban (bulanıklık + renk), kırılma (kenar merceği), parlama (ışık çizgisi). */
+.glass {
+    position: relative;
+    isolation: isolate;
+}
+.glass > .glass-base,
+.glass > .glass-refract,
+.glass > .glass-shine {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+}
+.glass > .glass-base {
+    z-index: -3;
+    background: linear-gradient(180deg, var(--glass-tint-a), var(--glass-tint-b));
+    backdrop-filter: blur(14px) saturate(1.5);
+}
+.glass > .glass-refract {
+    z-index: -2;
+    display: none;
+}
+.glass > .glass-shine {
+    z-index: -1;
+    box-shadow:
+        inset 0 1px 0 var(--glass-line),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.06),
+        inset 0 0 0 1px var(--glass-edge),
+        0 6px 20px rgba(42, 26, 14, 0.08);
+    background: linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 32%);
+}
+@supports (backdrop-filter: url(#x)) {
+    .glass[data-lens="1"] > .glass-base {
+        backdrop-filter: blur(1.8px) saturate(1.5);
+    }
+    .glass[data-lens="1"] > .glass-refract {
+        display: block;
+    }
+}
+.glass[data-tone="dense"] > .glass-base {
+    backdrop-filter: blur(14px) saturate(1.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

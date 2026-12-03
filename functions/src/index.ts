@@ -3,6 +3,7 @@ import * as logger from "firebase-functions/logger";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { timingSafeEqual } from "node:crypto";
 import { createTransport } from "nodemailer";
 import { feedbackSubject, feedbackText } from "./feedbackMail";
 import {
@@ -15,12 +16,25 @@ import {
 import { handleRedeemCode, parseCampaign } from "./campaigns";
 import { normalizeCampaignCode } from "./campaignCode";
 import { handleSpinWheel } from "./wheel";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { handleAdmin } from "./admin/api";
+import { checkSession, requireAdmin } from "./admin/auth";
+import { checkReceipts } from "./admin/push";
+import { applyRcEvent, parseRcEvent } from "./admin/revenue";
+import { expirePremium, runDailyRollup } from "./admin/rollup";
+import {
+    dropPushToken, logServerError, parseErrorReport, parseInstall, purgeUserTelemetry, registerInstall as saveInstall, reportClientError,
+} from "./admin/telemetry";
+import { cleanKey, isBot, recordHit, storeUrl } from "./admin/track";
+import { modelOf, purposeOf, readUsage, recordAiUsage } from "./admin/usage";
 
 initializeApp();
 
 interface GeminiRequest {
     endpoint: string;
     body: unknown;
+    /** Çağrının amacı (4.4.0 ve sonrası): analysis, label, guru, image gibi. Maliyet kırılımı için. */
+    purpose?: unknown;
 }
 
 const REGION = "europe-west1";
@@ -44,7 +58,7 @@ export const geminiProxy = onCall(
                 throw new HttpsError("unauthenticated", "Authentication required.");
             }
 
-            const { endpoint, body } = request.data as GeminiRequest;
+            const { endpoint, body, purpose } = request.data as GeminiRequest;
 
             if (!process.env.GEMINI_API_KEY) {
                 throw new HttpsError("failed-precondition", "GEMINI_API_KEY is not configured.");
@@ -60,16 +74,42 @@ export const geminiProxy = onCall(
 
             logger.info(`Calling Gemini endpoint: ${endpoint}`);
 
+            // Kullanım kaydı: her çağrının token sayısı ve süresi ai_usage'a yazılır (panel maliyeti buradan hesaplar).
+            // Kayıt düşerse çağrı etkilenmez.
+            const model = modelOf(endpoint);
+            const startedAt = Date.now();
+            const track = (ok: boolean, status: number, payload: unknown, error?: string) =>
+                recordAiUsage(getFirestore(), {
+                    uid: request.auth!.uid,
+                    anonymous: request.auth!.token?.firebase?.sign_in_provider === "anonymous",
+                    model,
+                    purpose: purposeOf(purpose, model),
+                    ok,
+                    status,
+                    ms: Date.now() - startedAt,
+                    usage: readUsage(payload),
+                    error,
+                }).catch((e) => logger.error("ai usage log failed:", e?.message || e));
+
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${endpoint}?key=${process.env.GEMINI_API_KEY}`;
-            const response = await fetch(apiUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            });
+            let response: Response;
+            try {
+                response = await fetch(apiUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body),
+                });
+            } catch (netError: any) {
+                await track(false, 0, null, String(netError?.message || netError));
+                await logServerError(getFirestore(), "ai", `Gemini ağ hatası: ${String(netError?.message || netError)}`, { uid: request.auth.uid, model });
+                throw netError;
+            }
 
             if (!response.ok) {
                 const errorText = await response.text();
                 logger.error(`Gemini API error ${response.status}: ${errorText}`);
+                await track(false, response.status, null, errorText);
+                await logServerError(getFirestore(), "ai", `Gemini ${response.status}: ${errorText.slice(0, 300)}`, { uid: request.auth.uid, model });
                 // Gemini'nin gerçek sebebini de client'a taşı (404 model yok / 400 format / 403 yetki ayrımı için).
                 throw new HttpsError(
                     "invalid-argument",
@@ -77,7 +117,9 @@ export const geminiProxy = onCall(
                 );
             }
 
-            return await response.json();
+            const payload = await response.json();
+            await track(true, response.status, payload);
+            return payload;
         } catch (error: any) {
             logger.error("geminiProxy failed:", error?.message || error);
             if (error instanceof HttpsError) throw error;
@@ -338,8 +380,13 @@ export const share = onRequest(
             const campaign = code ? parseCampaign(code, (await getFirestore().doc(`campaigns/${code}`).get()).data()) : null;
             res.set("Content-Type", "text/html; charset=utf-8");
             res.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-            res.set("Cache-Control", "public, max-age=300, s-maxage=300");
+            // Önbellek kapalı: her ziyaret buraya ulaşsın ki sayılabilsin (kampanya sayfası düşük trafiklidir).
+            res.set("Cache-Control", "private, no-store");
             if (campaign && campaign.active) {
+                if (req.method === "GET") {
+                    await recordHit(getFirestore(), campaign.id, isBot(req.get("user-agent")) ? "preview" : "visit")
+                        .catch((e) => logger.error("campaign hit failed:", e?.message || e));
+                }
                 res.status(200).send(renderCampaignPage(req.get("accept-language"), campaign.id, campaign.description));
             } else {
                 res.status(404).send(renderCampaignMissingPage(req.get("accept-language")));
@@ -378,5 +425,161 @@ export const share = onRequest(
             res.set("Cache-Control", "no-store");
             res.status(500).send("Server error");
         }
+    },
+);
+
+/* ───────────── Yönetim paneli ─────────────
+ * Panel (hosting /admin) yalnız bu fonksiyonla konuşur. Yetki: Auth özel yetkisi + admins/{uid} belgesi.
+ * "session.check" eylemi yetkisiz de çağrılabilir: girişi denetler, bekleyen davet varsa yetkiyi verir.
+ * Ayrıntı: admin/api.ts, admin/auth.ts. */
+export const adminApi = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5 },
+    async (request) => {
+        const data = (request.data || {}) as Record<string, unknown>;
+        const db = getFirestore();
+        try {
+            if (data.action === "session.check") return await checkSession(db, getAuth(), request.auth);
+            const actor = await requireAdmin(db, request.auth);
+            return await handleAdmin({ db, auth: getAuth(), actor }, data.action, data.params);
+        } catch (error: any) {
+            if (error instanceof HttpsError) throw error;
+            logger.error("adminApi failed:", data.action, error?.message || error);
+            throw new HttpsError("internal", String(error?.message || "Admin call failed.").slice(0, 300));
+        }
+    },
+);
+
+/* ───────────── Uygulama kayıtları (4.4.0 ve sonrası) ─────────────
+ * registerInstall: açılışta günde bir kez; kurulum, sürüm, dil ve push token. unregisterPush: çıkışta.
+ * reportError: yakalanan hatalar ve başarısız taramalar. Ayrıntı: admin/telemetry.ts. */
+export const registerInstall = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const input = parseInstall((request.data || {}) as Record<string, unknown>);
+        if (!input) throw new HttpsError("invalid-argument", "Invalid install payload.");
+        const anonymous = request.auth.token?.firebase?.sign_in_provider === "anonymous";
+        return saveInstall(getFirestore(), request.auth.uid, anonymous, input);
+    },
+);
+
+export const unregisterPush = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        return dropPushToken(getFirestore(), request.auth.uid, (request.data || {}).installId);
+    },
+);
+
+export const reportError = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 30, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        const input = parseErrorReport((request.data || {}) as Record<string, unknown>);
+        if (!input) throw new HttpsError("invalid-argument", "Invalid error payload.");
+        return reportClientError(getFirestore(), request.auth.uid, input);
+    },
+);
+
+/* ───────────── Bağlantı sayacı ─────────────
+ * /go/ios?c=ANAHTAR ve /go/android?c=ANAHTAR  -> mağaza tıklamasını sayar, mağazaya yönlendirir.
+ * /t?c=ANAHTAR                                -> ziyareti sayar (tanıtım sayfasındaki görünmez görsel).
+ * Kişisel veri saklanmaz. Ayrıntı: admin/track.ts. */
+export const track = onRequest(
+    { region: REGION, timeoutSeconds: 15, memory: "256MiB", maxInstances: 10 },
+    async (req, res) => {
+        res.set("X-Content-Type-Options", "nosniff");
+        res.set("Cache-Control", "private, no-store");
+        if (req.method !== "GET" && req.method !== "HEAD") {
+            res.status(405).send("Method not allowed");
+            return;
+        }
+        const path = String(req.path || "/");
+        const key = cleanKey(req.query.c);
+        const bot = isBot(req.get("user-agent"));
+        const go = /^\/go\/(ios|android)\/?$/.exec(path);
+        try {
+            if (go) {
+                const platform = go[1] as "ios" | "android";
+                if (!bot && req.method === "GET") await recordHit(getFirestore(), key, platform === "ios" ? "store_ios" : "store_android");
+                res.redirect(302, storeUrl(platform, key));
+                return;
+            }
+            if (/^\/t\/?$/.test(path)) {
+                if (req.method === "GET") await recordHit(getFirestore(), key, bot ? "preview" : "visit");
+                // 1x1 saydam GIF: farklı alan adındaki sayfadan <img> ile çağrılabilir, CORS gerekmez.
+                res.set("Content-Type", "image/gif");
+                res.status(200).send(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
+                return;
+            }
+        } catch (error: any) {
+            logger.error("track failed:", error?.message || error);
+            if (go) {
+                res.redirect(302, storeUrl(go[1] as "ios" | "android", key));
+                return;
+            }
+        }
+        res.status(404).send("Not found");
+    },
+);
+
+/* ───────────── RevenueCat webhook ─────────────
+ * RevenueCat panelinde webhook adresi bu fonksiyondur; Authorization başlığı RC_WEBHOOK_AUTH gizli değeriyle eşleşmelidir.
+ * Olaylar rc_events'e, günlük gelir rev_daily'ye, abonelik özeti users/{uid}.rc alanına yazılır. */
+export const rcWebhook = onRequest(
+    { region: REGION, timeoutSeconds: 30, memory: "256MiB", maxInstances: 10, secrets: ["RC_WEBHOOK_AUTH"] },
+    async (req, res) => {
+        if (req.method !== "POST") {
+            res.status(405).send("Method not allowed");
+            return;
+        }
+        const expected = String(process.env.RC_WEBHOOK_AUTH || "");
+        const got = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "");
+        if (!expected || got.length !== expected.length || !timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+            res.status(401).send("Unauthorized");
+            return;
+        }
+        const event = parseRcEvent(req.body);
+        if (!event) {
+            res.status(400).send("Bad event");
+            return;
+        }
+        try {
+            await applyRcEvent(getFirestore(), event);
+            res.status(200).send("ok");
+        } catch (error: any) {
+            logger.error("rcWebhook failed:", error?.message || error);
+            // 5xx: RevenueCat olayı yeniden dener.
+            res.status(500).send("error");
+        }
+    },
+);
+
+/* ───────────── Zamanlanmış işler ───────────── */
+export const nightlyRollup = onSchedule(
+    { region: REGION, schedule: "15 0 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 540, memory: "1GiB" },
+    async () => {
+        await runDailyRollup(getFirestore(), getAuth());
+    },
+);
+
+export const maintenance = onSchedule(
+    { region: REGION, schedule: "every 30 minutes", timeoutSeconds: 300, memory: "512MiB" },
+    async () => {
+        const db = getFirestore();
+        const expired = await expirePremium(db).catch((e) => { logger.error("expirePremium failed:", e?.message || e); return 0; });
+        const receipts = await checkReceipts(db).catch((e) => { logger.error("checkReceipts failed:", e?.message || e); return 0; });
+        if (expired || receipts) logger.info(`maintenance: premium süresi dolan ${expired}, makbuzu denetlenen gönderim ${receipts}`);
+    },
+);
+
+/** Hesap silme akışında uygulama çağırır (4.4.0 ve sonrası): kullanıcıya bağlı izleme kayıtları (kurulum, hata, kullanım) silinir.
+ * Eski sürümden silinen hesapların kayıtlarını gece işi temizler (rollup.ts purgeOrphans). */
+export const deleteMyTelemetry = onCall(
+    { region: REGION, cors: true, timeoutSeconds: 60, memory: "256MiB" },
+    async (request) => {
+        if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+        await purgeUserTelemetry(getFirestore(), request.auth.uid);
+        return { ok: true };
     },
 );

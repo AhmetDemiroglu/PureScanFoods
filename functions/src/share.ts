@@ -5,9 +5,7 @@ import { randomInt } from "node:crypto";
 export const SHARE_ORIGIN = "https://purescan-foods.web.app";
 export const SHARE_MAX_BYTES = 300_000;
 export const SHARE_DAILY_LIMIT = 40;
-const APP_STORE_URL = "https://apps.apple.com/app/id6778348937";
 const APP_STORE_ID = "6778348937";
-const PLAY_URL = "https://play.google.com/store/apps/details?id=com.purescan.foods";
 const APP_SCHEME = "purescanfoods";
 
 /** Karıştırılabilen harfler (i, l, o, 0, 1) yok. */
@@ -369,8 +367,8 @@ export function renderSharePage(doc: ShareDoc, code: string): string {
     if (doc.ingredients.length) body += `<h2>${esc(t.ingredients)}</h2><p class="ing">${esc(doc.ingredients.join(", "))}</p>`;
     body += `</div><p class="note">${esc(t.cta)}</p><div class="btns">`
         + `<a class="btn primary" href="${APP_SCHEME}://s/${code}">${esc(t.open)}</a>`
-        + `<a class="btn ghost" href="${APP_STORE_URL}">${esc(t.ios)}</a>`
-        + `<a class="btn ghost" href="${PLAY_URL}">${esc(t.android)}</a>`
+        + `<a class="btn ghost" href="/go/ios?c=SHARE">${esc(t.ios)}</a>`
+        + `<a class="btn ghost" href="/go/android?c=SHARE">${esc(t.android)}</a>`
         + `</div><p class="fine">${esc(t.note)}</p></div></body></html>`;
     const alt = s.score != null ? `${name}: ${t.score} ${s.score}/100` : name;
     return head(doc.lang, title, desc, url, url, { url: shareCardUrl(code), alt }) + body;
@@ -389,8 +387,8 @@ export function renderCampaignPage(acceptLanguage: string | undefined, code: str
     if (descText) body += `<p class="note">${esc(descText)}</p>`;
     body += `</div><p class="note">${esc(t.promo_steps)}</p><div class="btns">`
         + `<a class="btn primary" href="${APP_SCHEME}://c/${esc(code)}">${esc(t.open)}</a>`
-        + `<a class="btn ghost" href="${APP_STORE_URL}">${esc(t.ios)}</a>`
-        + `<a class="btn ghost" href="${PLAY_URL}">${esc(t.android)}</a>`
+        + `<a class="btn ghost" href="/go/ios?c=${esc(code)}">${esc(t.ios)}</a>`
+        + `<a class="btn ghost" href="/go/android?c=${esc(code)}">${esc(t.android)}</a>`
         + `</div></div></body></html>`;
     return head(lang, title, t.promo_lead, null, `${SHARE_ORIGIN}/c/${code}`) + body;
 }

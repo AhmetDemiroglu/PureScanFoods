@@ -1,0 +1,112 @@
+import { useState } from "react";
+import { Send, TestTube2 } from "lucide-react";
+import { api } from "../lib/firebase";
+import { fmtDateTime, fmtInt } from "../lib/format";
+import { ShareChart } from "../ui/charts";
+import { Badge, Button, Card, ErrorBox, Field, Input, Notice, Select, Spinner, Stat, Tabs, Textarea, useAction, useApi, useUi } from "../ui/kit";
+import { Page } from "../ui/shell";
+import { DataTable, type Column } from "../ui/table";
+
+type Lang = "tr" | "en" | "es";
+const LANGS: Array<{ id: Lang; label: string }> = [{ id: "tr", label: "Türkçe" }, { id: "en", label: "İngilizce" }, { id: "es", label: "İspanyolca" }];
+
+export default function Push() {
+    const stats = useApi("push.stats");
+    const history = useApi("push.history", { limit: 50 });
+    const { busy, run } = useAction();
+    const { confirm } = useUi();
+    const [lang, setLang] = useState<Lang>("tr");
+    const [title, setTitle] = useState<Record<Lang, string>>({ tr: "", en: "", es: "" });
+    const [body, setBody] = useState<Record<Lang, string>>({ tr: "", en: "", es: "" });
+    const [link, setLink] = useState("");
+    const [platform, setPlatform] = useState("all");
+    const [plan, setPlan] = useState("all");
+    const [audLang, setAudLang] = useState("");
+    const [count, setCount] = useState<number | null>(null);
+
+    const audience = { platform, plan, lang: audLang || undefined };
+    const payload = { title, body, link: link.trim(), audience };
+    const filled = LANGS.filter((l) => title[l.id].trim() && body[l.id].trim());
+
+    const preview = async () => {
+        const res = await run("preview", () => api<{ count: number }>("push.preview", { audience }));
+        if (res) setCount(res.count);
+    };
+    const sendTest = async () => {
+        const res = await run("test", () => api<any>("push.send", { ...payload, test: true }));
+        if (res) { await confirm({ title: "Deneme gönderildi", body: `Kendi ${fmtInt(res.targeted)} cihazınıza gönderildi: ${fmtInt(res.accepted)} kabul edildi, ${fmtInt(res.failed)} başarısız.`, confirm: "Tamam" }); void history.reload(); }
+    };
+    const sendAll = async () => {
+        const p = await run("preview", () => api<{ count: number }>("push.preview", { audience }));
+        if (!p) return;
+        setCount(p.count);
+        if (!(await confirm({ title: "Bildirim gönderilsin mi?", body: <>Bu bildirim <b>{fmtInt(p.count)}</b> cihaza gönderilecek. Gönderim geri alınamaz. Önce deneme gönderimiyle kendi cihazınızda denetleyin.</>, confirm: `${fmtInt(p.count)} cihaza gönder`, danger: true }))) return;
+        const res = await run("send", () => api<any>("push.send", { ...payload, test: false }));
+        if (res) { await confirm({ title: "Gönderim tamamlandı", body: `${fmtInt(res.accepted)} kabul edildi, ${fmtInt(res.failed)} başarısız, ${fmtInt(res.removed)} geçersiz cihaz silindi.`, confirm: "Tamam" }); void history.reload(); void stats.reload(); }
+    };
+
+    const columns: Array<Column<any>> = [
+        { key: "at", title: "Zaman", width: "150px", render: (r) => fmtDateTime(r.createdAt) },
+        { key: "title", title: "Bildirim", render: (r) => <div className="min-w-0"><p className="truncate font-semibold">{r.title?.tr || r.title?.en || Object.values<string>(r.title || {})[0]}</p><p className="truncate text-xs text-faint">{r.body?.tr || r.body?.en || Object.values<string>(r.body || {})[0]}</p></div> },
+        { key: "kind", title: "Tür", render: (r) => (r.test ? <Badge>Deneme</Badge> : <Badge tone="primary">Toplu</Badge>) },
+        { key: "target", title: "Hedef", align: "right", sort: (r) => r.targeted || 0, render: (r) => fmtInt(r.targeted) },
+        { key: "ok", title: "Kabul", align: "right", render: (r) => fmtInt(r.accepted) },
+        { key: "del", title: "Teslim", align: "right", wide: true, render: (r) => (r.receiptsPending ? <span className="text-faint">Bekliyor</span> : typeof r.delivered === "number" ? fmtInt(r.delivered) : "-") },
+        { key: "fail", title: "Başarısız", align: "right", wide: true, render: (r) => fmtInt(Number(r.failed || 0) + Number(r.receiptFailed || 0)) },
+    ];
+
+    return (
+        <Page>
+            {stats.error ? <ErrorBox error={stats.error} retry={stats.reload} /> : !stats.data ? <Spinner /> : (
+                <>
+                    {stats.data.tokens === 0 && <Notice tone="warning">Bildirim alabilecek cihaz henüz yok. Cihazlar 4.4.0 sürümüne geçip bildirim izni verdikçe burada birikir.</Notice>}
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <Stat label="Bildirim alabilen cihaz" value={fmtInt(stats.data.tokens)} sub={`${fmtInt(stats.data.installs)} kurulumdan`} tone="primary" />
+                        <Stat label="iOS" value={fmtInt(stats.data.platform.ios || 0)} />
+                        <Stat label="Android" value={fmtInt(stats.data.platform.android || 0)} />
+                        <Stat label="Premium" value={fmtInt(stats.data.premium)} />
+                    </div>
+                </>
+            )}
+
+            <div className="grid gap-3 xl:grid-cols-[3fr_2fr]">
+                <Card title="Yeni bildirim" className="pb-4">
+                    <div className="space-y-3 px-5 pt-3">
+                        <Tabs<Lang> value={lang} onChange={setLang} items={LANGS.map((l) => ({ id: l.id, label: `${l.label}${title[l.id].trim() && body[l.id].trim() ? " ✓" : ""}` }))} />
+                        <Field label="Başlık" hint={`${title[lang].length} / 80`}><Input value={title[lang]} maxLength={80} onChange={(e) => setTitle({ ...title, [lang]: e.target.value })} /></Field>
+                        <Field label="Metin" hint={`${body[lang].length} / 240`}><Textarea value={body[lang]} maxLength={240} onChange={(e) => setBody({ ...body, [lang]: e.target.value })} /></Field>
+                        <Field label="Açılacak ekran" hint='Boşsa uygulama ana ekranda açılır. Örnek: "/(tabs)/history"'><Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="/(tabs)/history" className="font-mono text-[13px]" /></Field>
+                        <div className="grid grid-cols-3 gap-3">
+                            <Field label="Platform"><Select value={platform} onChange={(e) => { setPlatform(e.target.value); setCount(null); }}><option value="all">Hepsi</option><option value="ios">iOS</option><option value="android">Android</option></Select></Field>
+                            <Field label="Plan"><Select value={plan} onChange={(e) => { setPlan(e.target.value); setCount(null); }}><option value="all">Hepsi</option><option value="free">Ücretsiz</option><option value="premium">Premium</option></Select></Field>
+                            <Field label="Cihaz dili"><Select value={audLang} onChange={(e) => { setAudLang(e.target.value); setCount(null); }}><option value="">Hepsi</option><option value="tr">Türkçe</option><option value="en">İngilizce</option><option value="es">İspanyolca</option></Select></Field>
+                        </div>
+                        <p className="text-xs text-faint">Her cihaza kendi dilindeki metin gider. O dil boşsa İngilizce, o da boşsa dolu olan ilk dil gönderilir. Dolu diller: {filled.map((l) => l.label).join(", ") || "yok"}.</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button onClick={preview} loading={busy === "preview"}>Kitleyi say</Button>
+                            {count !== null && <span className="num text-[13px] font-semibold">{fmtInt(count)} cihaz</span>}
+                            <Button className="ml-auto" onClick={sendTest} loading={busy === "test"} disabled={filled.length === 0}><TestTube2 size={15} /> Kendime dene</Button>
+                            <Button variant="primary" onClick={sendAll} loading={busy === "send"} disabled={filled.length === 0}><Send size={15} /> Gönder</Button>
+                        </div>
+                    </div>
+                </Card>
+                <div className="flex flex-col gap-3">
+                    <Card title="Önizleme" className="pb-4">
+                        <div className="mx-5 mt-3 rounded-card bg-softer p-3">
+                            <div className="flex items-start gap-2.5 rounded-control bg-card p-3 shadow-card">
+                                <img src="/icon.png" alt="" width={36} height={36} className="shrink-0 rounded-[9px]" />
+                                <div className="min-w-0">
+                                    <p className="truncate text-[13px] font-semibold">{title[lang] || "Başlık"}</p>
+                                    <p className="line-clamp-3 text-[13px] text-muted">{body[lang] || "Bildirim metni burada görünür."}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </Card>
+                    {stats.data && <ShareChart title="Dile göre cihaz" height={200} data={Object.entries<number>(stats.data.lang).map(([name, value]) => ({ name, value }))} />}
+                </div>
+            </div>
+
+            <DataTable columns={columns} rows={history.data?.rows || []} rowKey={(r) => r.id} loading={history.loading} error={history.error} retry={history.reload} empty="Henüz bildirim gönderilmedi." pageSize={20} toolbar={<span className="text-xs text-muted">Gönderim geçmişi. Teslim sonucu gönderimden yaklaşık 30 dakika sonra işlenir.</span>} />
+        </Page>
+    );
+}

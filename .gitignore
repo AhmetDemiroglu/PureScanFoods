@@ -73,3 +73,10 @@ ios/**/*.dSYM/
 # Özel işletme belgeleri: partner adı, mağaza kodları ve maliyet notları içerir, herkese açık depoya girmez.
 KAMPANYA_REHBERI.md
 partner-kit/
+
+# Yönetim paneli: derleme çıktısı (kaynak admin/ klasöründe) ve kendi bağımlılıkları
+hosting/admin/
+admin/node_modules/
+
+# Panel işinin yerel günlüğü: konsol adımları ve hesap ayrıntıları içerir, depoya girmez.
+PANEL_GUNLUGU.md
