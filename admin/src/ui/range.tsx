@@ -24,7 +24,7 @@ export function RangePicker({ value, onChange }: { value: DayRange; onChange: (r
     const today = todayIstanbul();
     const span = Math.round((Date.parse(value.to) - Date.parse(value.from)) / 86400000) + 1;
     return (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
             <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
                 {PRESETS.map((p) => {
                     const active = value.to === today && span === p.days;
