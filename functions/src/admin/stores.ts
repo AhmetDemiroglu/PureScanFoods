@@ -221,7 +221,13 @@ export async function syncStores(
                     result.android++;
                 }
             } catch (error: any) {
-                result.errors.push(`Play ${m}: ${String(error?.message || error).slice(0, 250)}`);
+                const msg = String(error?.message || error);
+                if (/storage\.objects\.get|does not have .*access|403/.test(msg)) {
+                    // Play Console izni verildikten sonra rapor klasörüne erişim 24 saate kadar gecikebilir: tek ileti yeter.
+                    result.errors.push("Google Play raporlarına erişim henüz açılmadı. Play Console'da izin verildikten sonra 24 saate kadar sürebilir. App Store rakamları çekildi.");
+                    break;
+                }
+                result.errors.push(`Play ${m}: ${msg.slice(0, 250)}`);
             }
         }
     }
