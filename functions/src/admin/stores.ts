@@ -171,6 +171,42 @@ export async function fetchPlayMonth(read: BucketReader, bucket: string, yyyymm:
     return buf ? parsePlayInstalls(decodePlayCsv(buf)) : {};
 }
 
+/* ───── Kendi ölçümüz: ilk taramasını yapan cihaz ───── */
+
+export type DevicePlatform = "ios" | "android" | "other";
+
+/** Cihaz sayacı belgesinin kimliğinden platform. iOS: IDFV (büyük harfli UUID), Android: 16 haneli onaltılık Android ID.
+ * Kimliği alınamayan cihazlar ("fallback_" ile başlar) "other" sayılır. Saf fonksiyon. */
+export function platformOfDeviceId(id: string): DevicePlatform {
+    if (/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(id)) return "ios";
+    if (/^[0-9a-f]{16}$/.test(id)) return "android";
+    return "other";
+}
+
+export interface DeviceDay {
+    day: string;
+    ios: number;
+    android: number;
+    other: number;
+}
+
+/** Cihazları ilk kullanım gününe ve platforma göre toplar. Saf fonksiyon.
+ * Girdi: device_limits belgelerinin kimliği ve oluşturulma zamanı (belge ilk tarama ya da sohbette oluşur). */
+export function groupDevices(docs: Array<{ id: string; createdMs: number }>): { days: DeviceDay[]; totals: Record<DevicePlatform, number> } {
+    const totals: Record<DevicePlatform, number> = { ios: 0, android: 0, other: 0 };
+    const map = new Map<string, DeviceDay>();
+    for (const d of docs) {
+        const p = platformOfDeviceId(d.id);
+        totals[p]++;
+        if (!(d.createdMs > 0)) continue;
+        const day = new Date(d.createdMs).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+        const row = map.get(day) || { day, ios: 0, android: 0, other: 0 };
+        row[p]++;
+        map.set(day, row);
+    }
+    return { days: [...map.values()].sort((a, b) => a.day.localeCompare(b.day)), totals };
+}
+
 /* ───── Eşitleme ───── */
 
 function eachDay(from: string, to: string): string[] {

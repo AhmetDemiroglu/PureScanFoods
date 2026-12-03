@@ -10,6 +10,7 @@ import { parseWheelConfig, weekKey } from "../wheel";
 import { audit, type Actor } from "./auth";
 import { cleanLink, cleanLocalized, resolveTargets, sendToTargets, type PushAudience } from "./push";
 import { allAuthUsers, buildDay, dropAuthCache, liteOf, type AuthUserLite } from "./rollup";
+import { groupDevices } from "./stores";
 import { addDays, dayStart, istanbulDay, parsePricing } from "./usage";
 
 export interface AdminCtx {
@@ -629,12 +630,19 @@ export const handlers: Record<string, Handler> = {
     "stores.stats": async ({ db }, p) => {
         const { from, to } = range(p, 30);
         // Karşılaştırma için kendi rakamlarımız: yeni misafir hesap (her yeni kurulum bir misafir hesabı açar) ve kurulum kaydı.
-        const [stores, ours] = await Promise.all([
+        // Asıl karşılaştırma ölçüsü: ilk taramasını yapan cihaz. device_limits belgesi cihazın ilk tarama ya da
+        // sohbetinde oluşur, kimliği platformu verir. Misafir hesap sayısı şişiktir (her çıkış yeni misafir hesap açar,
+        // mağaza inceleme cihazları da hesap açar), bu yüzden yalnız yan bilgi olarak döner.
+        const [stores, deviceSnap, ours] = await Promise.all([
             docsInRange(db, "store_daily", from, to),
+            db.collection("device_limits").select().get(),
             db.collection("stats_daily").where("day", ">=", from).where("day", "<=", to).select("day", "users.newTotal", "users.newAnonymous", "users.newRegistered", "installs.newCount", "installs.newByPlatform").get(),
         ]);
+        const devices = groupDevices(deviceSnap.docs.map((d) => ({ id: d.id, createdMs: d.createTime?.toMillis?.() ?? 0 })));
         return {
             from, to, stores,
+            devices: devices.days.filter((d) => d.day >= from && d.day <= to),
+            deviceTotals: devices.totals,
             ours: ours.docs.map((d) => ({
                 day: d.get("day"), newUsers: d.get("users.newTotal") ?? 0, newGuests: d.get("users.newAnonymous") ?? 0, newRegistered: d.get("users.newRegistered") ?? 0,
                 installs: d.get("installs.newCount") ?? 0, installsByPlatform: d.get("installs.newByPlatform") || {},

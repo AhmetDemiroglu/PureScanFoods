@@ -13,7 +13,7 @@ import campaignsPkg from "../lib/campaigns.js";
 import storesPkg from "../lib/admin/stores.js";
 import { generateKeyPairSync, createVerify } from "node:crypto";
 
-const { parseAppleSales, parsePlayInstalls, decodePlayCsv, appleJwt } = storesPkg;
+const { parseAppleSales, parsePlayInstalls, decodePlayCsv, appleJwt, platformOfDeviceId, groupDevices } = storesPkg;
 
 const { isAdminToken, verifiedEmailOf } = authPkg;
 const { readUsage, modelOf, modelKey, purposeOf, parsePricing, costUsd, dayStart, addDays } = usagePkg;
@@ -275,4 +275,20 @@ test("Play raporu: UTF-16 çözülür, günler başlık adına göre okunur, ba�
     assert.deepEqual(Object.keys(rows), ["2026-12-01", "2026-12-02"]);
     assert.deepEqual(rows["2026-12-02"], { deviceInstalls: 6, userInstalls: 5, userUninstalls: 0, totalUserInstalls: 255 });
     assert.equal(decodePlayCsv(Buffer.from("Date,x\n", "utf8")), "Date,x\n");
+});
+
+test("cihaz ölçüsü: kimlik biçiminden platform, ilk kullanım gününe göre toplama", () => {
+    assert.equal(platformOfDeviceId("1A2B3C4D-1111-2222-3333-ABCDEF123456"), "ios");
+    assert.equal(platformOfDeviceId("a1b2c3d4e5f60718"), "android");
+    assert.equal(platformOfDeviceId("fallback_x9abc"), "other");
+    assert.equal(platformOfDeviceId("1a2b3c4d-1111-2222-3333-abcdef123456"), "other");
+    const t = (iso) => Date.parse(iso);
+    const g = groupDevices([
+        { id: "a1b2c3d4e5f60718", createdMs: t("2026-12-01T10:00:00+03:00") },
+        { id: "b1b2c3d4e5f60718", createdMs: t("2026-12-01T23:30:00+03:00") },
+        { id: "1A2B3C4D-1111-2222-3333-ABCDEF123456", createdMs: t("2026-12-02T00:10:00+03:00") },
+        { id: "fallback_x9abc", createdMs: 0 },
+    ]);
+    assert.deepEqual(g.totals, { ios: 1, android: 2, other: 1 });
+    assert.deepEqual(g.days, [{ day: "2026-12-01", ios: 0, android: 2, other: 0 }, { day: "2026-12-02", ios: 1, android: 0, other: 0 }]);
 });
