@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { fmtDateTime, fmtInt, fmtTry, fmtUsd } from "../lib/format";
 import { BarsChart, TrendChart } from "../ui/charts";
-import { Badge, ErrorBox, Notice, Spinner, Stat, useApi } from "../ui/kit";
+import { RefreshCw } from "lucide-react";
+import { api } from "../lib/firebase";
+import { Badge, Button, ErrorBox, Notice, Spinner, Stat, useAction, useApi } from "../ui/kit";
 import { RangePicker, useDayRange } from "../ui/range";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
@@ -16,6 +18,11 @@ export default function Revenue() {
     const [range, setRange] = useDayRange(30);
     const { data, error, reload } = useApi("revenue.stats", { ...range });
     const overview = useApi("stats.overview", { ...range });
+    const { busy, run } = useAction();
+    const syncAds = async () => {
+        const res = await run("ads", () => api<{ days: number }>("revenue.syncAds", { ...range }));
+        if (res) void reload();
+    };
 
     if (error) return <ErrorBox error={error} retry={reload} />;
     if (!data) return <Spinner />;
@@ -45,7 +52,14 @@ export default function Revenue() {
     ];
 
     return (
-        <Page filters={<RangePicker value={range} onChange={setRange} />}>
+        <Page
+            filters={
+                <>
+                    <RangePicker value={range} onChange={setRange} />
+                    <Button size="sm" className="ml-auto" onClick={syncAds} loading={busy === "ads"} title="Seçili aralığın reklam gelirini AdMob'dan yeniden çek"><RefreshCw size={15} /> <span className="hidden sm:inline">Reklam gelirini çek</span></Button>
+                </>
+            }
+        >
             {data.rev.length === 0 && data.events.length === 0 && <Notice>Abonelik geliri RevenueCat bağlantısı kurulduğu günden itibaren dolar. Önceki dönemin geliri RevenueCat panelinde durur.</Notice>}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat label="Abonelik geliri" value={fmtUsd(subs)} sub={`${fmtInt(sum("newSubs"))} yeni, ${fmtInt(sum("renewals"))} yenileme, ${fmtInt(sum("cancels"))} iptal`} tone="success" />

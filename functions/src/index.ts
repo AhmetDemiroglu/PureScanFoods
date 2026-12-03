@@ -20,13 +20,13 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { handleAdmin } from "./admin/api";
 import { checkSession, requireAdmin } from "./admin/auth";
 import { checkReceipts } from "./admin/push";
-import { applyRcEvent, parseRcEvent } from "./admin/revenue";
+import { applyRcEvent, parseRcEvent, syncAdmob } from "./admin/revenue";
 import { expirePremium, runDailyRollup } from "./admin/rollup";
 import {
     dropPushToken, logServerError, parseErrorReport, parseInstall, purgeUserTelemetry, registerInstall as saveInstall, reportClientError,
 } from "./admin/telemetry";
 import { cleanKey, isBot, recordHit, storeUrl } from "./admin/track";
-import { modelOf, purposeOf, readUsage, recordAiUsage } from "./admin/usage";
+import { addDays, istanbulDay, modelOf, purposeOf, readUsage, recordAiUsage } from "./admin/usage";
 
 initializeApp();
 
@@ -428,18 +428,38 @@ export const share = onRequest(
     },
 );
 
+/* AdMob raporu için gizli değerler: yayıncı hesabının OAuth istemcisi ve yenileme belirteci
+ * (AdMob API servis hesabı kabul etmez). Yayıncı kimliği gizli değildir, uygulama kimliklerinde zaten görünür. */
+const ADMOB_SECRETS = ["ADMOB_CLIENT_ID", "ADMOB_CLIENT_SECRET", "ADMOB_REFRESH_TOKEN"];
+const ADMOB_PUBLISHER_ID = "pub-5745551393591703";
+function admobConfig() {
+    return {
+        clientId: String(process.env.ADMOB_CLIENT_ID || ""),
+        clientSecret: String(process.env.ADMOB_CLIENT_SECRET || ""),
+        refreshToken: String(process.env.ADMOB_REFRESH_TOKEN || ""),
+        publisherId: ADMOB_PUBLISHER_ID,
+    };
+}
+
 /* ───────────── Yönetim paneli ─────────────
  * Panel (hosting /admin) yalnız bu fonksiyonla konuşur. Yetki: Auth özel yetkisi + admins/{uid} belgesi.
  * "session.check" eylemi yetkisiz de çağrılabilir: girişi denetler, bekleyen davet varsa yetkiyi verir.
  * Ayrıntı: admin/api.ts, admin/auth.ts. */
 export const adminApi = onCall(
-    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5 },
+    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5, secrets: ADMOB_SECRETS },
     async (request) => {
         const data = (request.data || {}) as Record<string, unknown>;
         const db = getFirestore();
         try {
             if (data.action === "session.check") return await checkSession(db, getAuth(), request.auth);
             const actor = await requireAdmin(db, request.auth);
+            // Reklam gelirini elle çekme (geçmiş dönem için): gizli değerler yalnız bu dosyada okunur.
+            if (data.action === "revenue.syncAds") {
+                const p = (data.params || {}) as Record<string, unknown>;
+                const to = typeof p.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.to) ? p.to : istanbulDay();
+                const from = typeof p.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.from) ? p.from : addDays(to, -29);
+                return { days: await syncAdmob(db, admobConfig(), from, to) };
+            }
             return await handleAdmin({ db, auth: getAuth(), actor }, data.action, data.params);
         } catch (error: any) {
             if (error instanceof HttpsError) throw error;
@@ -560,6 +580,16 @@ export const nightlyRollup = onSchedule(
     { region: REGION, schedule: "15 0 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 540, memory: "1GiB" },
     async () => {
         await runDailyRollup(getFirestore(), getAuth());
+    },
+);
+
+/** Reklam geliri: her sabah son 3 gün yeniden çekilir (AdMob tahmini kazancı birkaç gün içinde kesinleştirir). */
+export const admobDaily = onSchedule(
+    { region: REGION, schedule: "40 9 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 120, memory: "256MiB", secrets: ADMOB_SECRETS },
+    async () => {
+        const today = istanbulDay();
+        const n = await syncAdmob(getFirestore(), admobConfig(), addDays(today, -3), today);
+        logger.info(`admobDaily: ${n} gün yazıldı`);
     },
 );
 
