@@ -17,6 +17,12 @@ const tip = {
     itemStyle: { color: "var(--c-text)" },
 } as const;
 const axis = { fontSize: 11, fill: "var(--c-faint)" } as const;
+/** Eksen etiketi: 10'dan küçük kesirli değerler (küçük USD tutarları) yuvarlanıp 0 görünmesin. */
+const axisTick = (v: unknown): string => {
+    const n = Number(v);
+    if (n !== 0 && Math.abs(n) < 10 && !Number.isInteger(n)) return n.toLocaleString("tr-TR", { maximumFractionDigits: Math.abs(n) < 0.1 ? 3 : 2 });
+    return fmtCompact(n);
+};
 
 function Frame({ title, note, action, empty, height, children }: { title: string; note?: string; action?: ReactNode; empty: boolean; height: number; children: ReactNode }) {
     return (
@@ -49,7 +55,7 @@ export function TrendChart({ title, note, action, data, series, xKey = "day", he
                 <AreaChart data={data} margin={{ top: 6, right: 14, left: 0, bottom: 0 }}>
                     <CartesianGrid stroke="var(--c-border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey={xKey} tickFormatter={fmtDay} tick={axis} tickLine={false} axisLine={false} minTickGap={24} />
-                    <YAxis tickFormatter={(v) => fmtCompact(Number(v))} tick={axis} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
+                    <YAxis tickFormatter={axisTick} tick={axis} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
                     <Tooltip {...tip} labelFormatter={(l) => fmtDay(String(l))} formatter={(v: any, name: any) => [format(Number(v)), name]} />
                     {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
                     {series.map((s, i) => {
@@ -70,7 +76,7 @@ export function BarsChart({ title, note, action, data, series, xKey = "day", hei
                 <BarChart data={data} margin={{ top: 6, right: 14, left: 0, bottom: 0 }}>
                     <CartesianGrid stroke="var(--c-border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey={xKey} tickFormatter={xKey === "day" ? fmtDay : undefined} tick={axis} tickLine={false} axisLine={false} minTickGap={16} />
-                    <YAxis tickFormatter={(v) => fmtCompact(Number(v))} tick={axis} tickLine={false} axisLine={false} width={44} />
+                    <YAxis tickFormatter={axisTick} tick={axis} tickLine={false} axisLine={false} width={44} />
                     <Tooltip {...tip} cursor={{ fill: "var(--c-soft)" }} labelFormatter={(l) => (xKey === "day" ? fmtDay(String(l)) : String(l))} formatter={(v: any, name: any) => [format(Number(v)), name]} />
                     {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
                     {series.map((s, i) => (
