@@ -89,8 +89,8 @@ export function parseAppleSales(tsv: string, appId: string = APPLE_APP_ID): Appl
 export async function fetchAppleDay(cfg: AppleConfig, day: string): Promise<AppleDay | null> {
     const token = appleJwt(cfg);
     let lastError = "";
-    // Rapor sürümü: güncel özet rapor 1_3; eski hesaplarda 1_1 ve 1_0 da geçerli olabilir.
-    for (const version of ["1_3", "1_1", "1_0"]) {
+    // Rapor sürümü: 2026-12-04'te gerçek istekle sınandı, API özet rapor için 1_1 kabul ediyor (1_3 reddedildi).
+    for (const version of ["1_1", "1_3", "1_0"]) {
         const url = "https://api.appstoreconnect.apple.com/v1/salesReports?" + new URLSearchParams({
             "filter[frequency]": "DAILY", "filter[reportType]": "SALES", "filter[reportSubType]": "SUMMARY",
             "filter[vendorNumber]": cfg.vendorNumber, "filter[reportDate]": day, "filter[version]": version,
