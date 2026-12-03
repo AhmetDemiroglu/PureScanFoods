@@ -13,6 +13,8 @@ export function fmtCompact(v: unknown): string {
 
 export function fmtUsd(v: unknown, digits = 2): string {
     if (typeof v !== "number" || !Number.isFinite(v)) return "-";
+    // Çok küçük tutarlar (tek çağrı maliyeti gibi) 4 basamakla gösterilir; o da sıfıra yuvarlanıyorsa alt sınır yazılır.
+    if (v !== 0 && Math.abs(v) < 0.00005) return v > 0 ? "<$0,0001" : "$0,00";
     const d = v !== 0 && Math.abs(v) < 0.01 ? 4 : digits;
     return `$${v.toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 }
