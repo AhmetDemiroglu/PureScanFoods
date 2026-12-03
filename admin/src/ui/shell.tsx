@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Activity, BellRing, Bot, Bug, CircleDollarSign, Gauge, LogOut, Menu, Moon, ShieldCheck, Smartphone, SlidersHorizontal, Sun, Tag, Target, Users, X } from "lucide-react";
+import { Activity, BellRing, Bot, Bug, CircleDollarSign, Gauge, LogOut, Menu, Moon, ShieldCheck, Smartphone, SlidersHorizontal, Store, Sun, Tag, Target, Users, X } from "lucide-react";
 import { logout } from "../lib/firebase";
 import { Glass } from "./glass";
 
@@ -11,6 +11,7 @@ const NAV: Array<{ group: string; items: Array<{ to: string; label: string; icon
             { to: "/", label: "Genel bakış", icon: Gauge },
             { to: "/users", label: "Kullanıcılar", icon: Users },
             { to: "/installs", label: "Kurulumlar", icon: Smartphone },
+            { to: "/stores", label: "Mağaza rakamları", icon: Store },
             { to: "/ai", label: "Yapay zeka maliyeti", icon: Bot },
             { to: "/revenue", label: "Gelir", icon: CircleDollarSign },
             { to: "/issues", label: "Hatalar ve geri bildirim", icon: Bug },

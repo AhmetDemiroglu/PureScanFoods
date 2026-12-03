@@ -21,6 +21,8 @@ import { handleAdmin } from "./admin/api";
 import { checkSession, requireAdmin } from "./admin/auth";
 import { checkReceipts } from "./admin/push";
 import { applyRcEvent, parseRcEvent, syncAdmob } from "./admin/revenue";
+import { getStorage } from "firebase-admin/storage";
+import { syncStores, type BucketReader } from "./admin/stores";
 import { expirePremium, runDailyRollup } from "./admin/rollup";
 import {
     dropPushToken, logServerError, parseErrorReport, parseInstall, purgeUserTelemetry, registerInstall as saveInstall, reportClientError,
@@ -441,12 +443,32 @@ function admobConfig() {
     };
 }
 
+/* Mağaza indirme raporları. App Store: App Store Connect API anahtarı (yalnız "Sales and Reports" yetkili).
+ * Play: fonksiyonun kendi servis hesabı Play Console'a "rapor görme" yetkisiyle davetlidir, anahtar dosyası yoktur. */
+const STORE_SECRETS = ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY", "ASC_VENDOR_NUMBER"];
+const PLAY_REPORT_BUCKET = "pubsite_prod_8552044612219684265";
+function appleStoreConfig() {
+    return {
+        keyId: String(process.env.ASC_KEY_ID || "").trim(),
+        issuerId: String(process.env.ASC_ISSUER_ID || "").trim(),
+        privateKey: String(process.env.ASC_PRIVATE_KEY || ""),
+        vendorNumber: String(process.env.ASC_VENDOR_NUMBER || "").trim(),
+    };
+}
+const readBucket: BucketReader = async (bucket, path) => {
+    const file = getStorage().bucket(bucket).file(path);
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [data] = await file.download();
+    return data;
+};
+
 /* ───────────── Yönetim paneli ─────────────
  * Panel (hosting /admin) yalnız bu fonksiyonla konuşur. Yetki: Auth özel yetkisi + admins/{uid} belgesi.
  * "session.check" eylemi yetkisiz de çağrılabilir: girişi denetler, bekleyen davet varsa yetkiyi verir.
  * Ayrıntı: admin/api.ts, admin/auth.ts. */
 export const adminApi = onCall(
-    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5, secrets: ADMOB_SECRETS },
+    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5, secrets: [...ADMOB_SECRETS, ...STORE_SECRETS] },
     async (request) => {
         const data = (request.data || {}) as Record<string, unknown>;
         const db = getFirestore();
@@ -459,6 +481,13 @@ export const adminApi = onCall(
                 const to = typeof p.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.to) ? p.to : istanbulDay();
                 const from = typeof p.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.from) ? p.from : addDays(to, -29);
                 return { days: await syncAdmob(db, admobConfig(), from, to) };
+            }
+            // Mağaza rakamlarını elle çekme (geçmiş dönem için).
+            if (data.action === "stores.sync") {
+                const p = (data.params || {}) as Record<string, unknown>;
+                const to = typeof p.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.to) ? p.to : istanbulDay();
+                const from = typeof p.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.from) ? p.from : addDays(to, -29);
+                return await syncStores(db, { apple: appleStoreConfig(), playBucket: PLAY_REPORT_BUCKET, read: readBucket }, from, to);
             }
             return await handleAdmin({ db, auth: getAuth(), actor }, data.action, data.params);
         } catch (error: any) {
@@ -601,6 +630,17 @@ export const admobDaily = onSchedule(
             await logServerError(getFirestore(), "job", `admobDaily: ${String(error?.message || error)}`);
             throw error;
         }
+    },
+);
+
+/** Mağaza indirme raporları: her gün son 10 gün yeniden çekilir (Play raporu birkaç gün gecikmeli gelir ve geriye dönük düzelir). */
+export const storeDaily = onSchedule(
+    { region: REGION, schedule: "10 10 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 300, memory: "512MiB", secrets: STORE_SECRETS },
+    async () => {
+        const today = istanbulDay();
+        const r = await syncStores(getFirestore(), { apple: appleStoreConfig(), playBucket: PLAY_REPORT_BUCKET, read: readBucket }, addDays(today, -10), today);
+        logger.info(`storeDaily: iOS ${r.ios} gün, Android ${r.android} gün`);
+        for (const e of r.errors) await logServerError(getFirestore(), "job", `storeDaily: ${e}`);
     },
 );
 

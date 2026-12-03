@@ -625,6 +625,23 @@ export const handlers: Record<string, Handler> = {
         return { from, to, rev, ads, events: events.docs.map((d) => ({ id: d.id, ...(plain(d.data()) as object) })) };
     },
 
+    /* ───── Mağaza rakamları ───── */
+    "stores.stats": async ({ db }, p) => {
+        const { from, to } = range(p, 30);
+        // Karşılaştırma için kendi rakamlarımız: yeni misafir hesap (her yeni kurulum bir misafir hesabı açar) ve kurulum kaydı.
+        const [stores, ours] = await Promise.all([
+            docsInRange(db, "store_daily", from, to),
+            db.collection("stats_daily").where("day", ">=", from).where("day", "<=", to).select("day", "users.newTotal", "users.newAnonymous", "users.newRegistered", "installs.newCount", "installs.newByPlatform").get(),
+        ]);
+        return {
+            from, to, stores,
+            ours: ours.docs.map((d) => ({
+                day: d.get("day"), newUsers: d.get("users.newTotal") ?? 0, newGuests: d.get("users.newAnonymous") ?? 0, newRegistered: d.get("users.newRegistered") ?? 0,
+                installs: d.get("installs.newCount") ?? 0, installsByPlatform: d.get("installs.newByPlatform") || {},
+            })),
+        };
+    },
+
     /* ───── Push ───── */
     "push.stats": async ({ db }) => {
         const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion").get();

@@ -136,10 +136,12 @@ interface InstallAgg {
     version: Record<string, number>;
     lang: Record<string, number>;
     region: Record<string, number>;
+    /** O gün ilk kez görülen kurulumların platforma göre dağılımı (mağaza rakamlarıyla karşılaştırma için). */
+    newByPlatform: Record<string, number>;
 }
 
 async function aggregateInstalls(db: Firestore, day: string): Promise<InstallAgg> {
-    const agg: InstallAgg = { total: 0, newCount: 0, active1: 0, active7: 0, active30: 0, push: 0, platform: {}, version: {}, lang: {}, region: {} };
+    const agg: InstallAgg = { total: 0, newCount: 0, active1: 0, active7: 0, active30: 0, push: 0, platform: {}, version: {}, lang: {}, region: {}, newByPlatform: {} };
     const d7 = addDays(day, -6);
     const d30 = addDays(day, -29);
     const snap = await db.collection("installs").select("firstSeenDay", "lastSeenDay", "platform", "appVersion", "lang", "region", "pushToken").get();
@@ -148,7 +150,10 @@ async function aggregateInstalls(db: Firestore, day: string): Promise<InstallAgg
         if (first > day) continue;
         const last = String(doc.get("lastSeenDay") || "");
         agg.total++;
-        if (first === day) agg.newCount++;
+        if (first === day) {
+            agg.newCount++;
+            bump(agg.newByPlatform, String(doc.get("platform") || ""));
+        }
         if (last === day) agg.active1++;
         if (last >= d7 && last <= day) agg.active7++;
         if (last >= d30 && last <= day) {

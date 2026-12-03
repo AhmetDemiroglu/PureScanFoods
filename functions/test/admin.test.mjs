@@ -10,6 +10,10 @@ import telemetryPkg from "../lib/admin/telemetry.js";
 import rollupPkg from "../lib/admin/rollup.js";
 import apiPkg from "../lib/admin/api.js";
 import campaignsPkg from "../lib/campaigns.js";
+import storesPkg from "../lib/admin/stores.js";
+import { generateKeyPairSync, createVerify } from "node:crypto";
+
+const { parseAppleSales, parsePlayInstalls, decodePlayCsv, appleJwt } = storesPkg;
 
 const { isAdminToken, verifiedEmailOf } = authPkg;
 const { readUsage, modelOf, modelKey, purposeOf, parsePricing, costUsd, dayStart, addDays } = usagePkg;
@@ -228,4 +232,47 @@ test("premium süresi: bitiş sunucuya özel belgeden okunur, süresi dolan ücr
     assert.equal(await expirePremium(db), 2);
     assert.deepEqual(writes, [["users/u1", { subscriptionStatus: "free" }, { merge: true }], ["users/u2", { subscriptionStatus: "free" }, { merge: true }]]);
     assert.deepEqual(deleted, ["u1", "u2"]);
+});
+
+test("App Store raporu: ilk indirme, yeniden indirme, güncelleme ve uygulama içi satın alma ayrılır; başka uygulama sayılmaz", () => {
+    const head = ["Provider", "SKU", "Product Type Identifier", "Units", "Country Code", "Apple Identifier", "Parent Identifier"].join("\t");
+    const rows = [
+        ["APPLE", "foods_sku", "1F", "5", "TR", "6778348937", ""],
+        ["APPLE", "foods_sku", "1F", "2", "US", "6778348937", ""],
+        ["APPLE", "foods_sku", "3F", "3", "TR", "6778348937", ""],
+        ["APPLE", "foods_sku", "7F", "11", "TR", "6778348937", ""],
+        ["APPLE", "aylik", "IAY", "1", "TR", "1111111111", "foods_sku"],
+        ["APPLE", "baska_sku", "1F", "40", "TR", "9999999999", ""],
+        ["APPLE", "baska_iap", "IAY", "9", "TR", "2222222222", "baska_sku"],
+    ].map((r) => r.join("\t"));
+    const d = parseAppleSales([head, ...rows].join("\n"));
+    assert.equal(d.downloads, 7);
+    assert.equal(d.redownloads, 3);
+    assert.equal(d.updates, 11);
+    assert.equal(d.iap, 1);
+    assert.deepEqual(d.countries, { TR: 5, US: 2 });
+    assert.equal(parseAppleSales("").downloads, 0);
+    assert.equal(parseAppleSales("Yanlis\tBaslik\n1\t2").downloads, 0);
+});
+
+test("App Store belirteci: ES256 imzası geçerli, kimlik ve süre doğru", () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" });
+    const jwt = appleJwt({ keyId: "ABC123", issuerId: "issuer-1", privateKey: pem, vendorNumber: "1" }, 1_800_000_000);
+    const [h, b, sig] = jwt.split(".");
+    assert.deepEqual(JSON.parse(Buffer.from(h, "base64url")), { alg: "ES256", kid: "ABC123", typ: "JWT" });
+    const body = JSON.parse(Buffer.from(b, "base64url"));
+    assert.equal(body.iss, "issuer-1");
+    assert.equal(body.aud, "appstoreconnect-v1");
+    assert.equal(body.exp - body.iat, 900);
+    assert.equal(createVerify("SHA256").update(`${h}.${b}`).verify({ key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url")), true);
+});
+
+test("Play raporu: UTF-16 çözülür, günler başlık adına göre okunur, başka paket atlanır", () => {
+    const csv = "Date,Package Name,Daily Device Installs,Daily User Installs,Daily User Uninstalls,Total User Installs\n2026-12-01,com.purescan.foods,4,3,1,250\n2026-12-02,com.purescan.foods,6,5,0,255\n2026-12-02,com.baska.uygulama,90,90,0,900\n";
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(csv, "utf16le")]);
+    const rows = parsePlayInstalls(decodePlayCsv(utf16));
+    assert.deepEqual(Object.keys(rows), ["2026-12-01", "2026-12-02"]);
+    assert.deepEqual(rows["2026-12-02"], { deviceInstalls: 6, userInstalls: 5, userUninstalls: 0, totalUserInstalls: 255 });
+    assert.equal(decodePlayCsv(Buffer.from("Date,x\n", "utf8")), "Date,x\n");
 });
