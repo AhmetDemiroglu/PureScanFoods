@@ -58,6 +58,7 @@ const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 export const useAuth = () => useContext(AuthContext);
 
 // --- DEVICE ID LOGIC ---
+const DEVICE_ID_FALLBACK_KEY = "@purescan_device_id_fallback";
 async function getPersistentDeviceId() {
     try {
         let storedId = await SecureStore.getItemAsync("purescan_device_id");
@@ -79,6 +80,20 @@ async function getPersistentDeviceId() {
         return storedId;
     } catch (e) {
         console.warn("Device ID Error:", e);
+        // Güvenli depo okunamadı. Eskiden her açılışta yeni rastgele kimlik dönüyordu: cihaz her seferinde "yeni" sayılıyor,
+        // haftalık cihaz sınırı işlemiyordu. Artık önce platformun kalıcı kimliği, o da yoksa AsyncStorage'da saklanan
+        // kimlik kullanılır. Rastgele değere yalnız ikisi de başarısız olursa düşülür.
+        try {
+            const platformId = Platform.OS === "android" ? Application.getAndroidId() : Platform.OS === "ios" ? await Application.getIosIdForVendorAsync() : null;
+            if (platformId) return platformId;
+        } catch {}
+        try {
+            const saved = await AsyncStorage.getItem(DEVICE_ID_FALLBACK_KEY);
+            if (saved) return saved;
+            const created = "fallback_" + Crypto.randomUUID();
+            await AsyncStorage.setItem(DEVICE_ID_FALLBACK_KEY, created);
+            return created;
+        } catch {}
         return "fallback_" + Math.random().toString(36).substring(7);
     }
 }
@@ -271,7 +286,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             return;
         }
 
-        const isPremium = rawUserProfile.subscriptionStatus === "premium";
+        // Mağaza aboneliği (RevenueCat) ile elle verilen premium aynı sınırları alır. Eskiden yalnız Firestore alanına
+        // bakılıyordu: mağazadan abone olan kullanıcının haftalık görsel hakkı 0 görünüyor ve tavan uygulanmıyordu.
+        const isPremium = rawUserProfile.subscriptionStatus === "premium" || isRevenueCatPremium;
         const boostExpiry = rawUserProfile.boost?.expiresAt;
         const boostActive = !!boostExpiry && (boostExpiry.toMillis ? boostExpiry.toMillis() : new Date(boostExpiry).getTime()) > Date.now();
 
@@ -358,7 +375,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             adFreeBoost: boostActive,
         });
 
-    }, [rawDeviceStats, rawUserProfile, rawUserStats, user, limits]);
+    }, [rawDeviceStats, rawUserProfile, rawUserStats, user, limits, isRevenueCatPremium]);
 
     // --- AUTH ACTIONS ---
     const login = async (email: string, pass: string) => {
