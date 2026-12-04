@@ -120,26 +120,31 @@ export interface AdmobRow {
     requests: number;
 }
 
-/** AdMob networkReport:generate yanıtını satırlara çevirir. Kazanç mikro birimdedir (1.000.000 = 1). Saf fonksiyon. */
-export function parseAdmobReport(payload: unknown): AdmobRow[] {
-    const rows: AdmobRow[] = [];
-    if (!Array.isArray(payload)) return rows;
+/** AdMob networkReport:generate yanıtını güne göre toplar. Kazanç mikro birimdedir (1.000.000 = 1). Saf fonksiyon.
+ * Rapor uygulama boyutuyla (APP) istenir: aynı günün her uygulaması ayrı satır gelir, burada tek satıra toplanır.
+ * `appIds` verilirse yalnız o uygulamaların satırları sayılır (istekteki süzgecin ikinci güvencesi). */
+export function parseAdmobReport(payload: unknown, appIds?: string[]): AdmobRow[] {
+    const byDay = new Map<string, AdmobRow>();
+    if (!Array.isArray(payload)) return [];
+    const allowed = appIds && appIds.length ? new Set(appIds) : null;
     for (const item of payload) {
         const row = (item as any)?.row;
         if (!row) continue;
         const date = String(row.dimensionValues?.DATE?.value || "");
         if (!/^\d{8}$/.test(date)) continue;
+        const app = row.dimensionValues?.APP?.value;
+        if (allowed && typeof app === "string" && !allowed.has(app)) continue;
         const m = row.metricValues || {};
         const int = (v: any) => Number(v?.integerValue || 0);
-        rows.push({
-            day: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
-            usd: Number(m.ESTIMATED_EARNINGS?.microsValue || 0) / 1e6,
-            impressions: int(m.IMPRESSIONS),
-            clicks: int(m.CLICKS),
-            requests: int(m.AD_REQUESTS),
-        });
+        const day = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+        const cur = byDay.get(day) || { day, usd: 0, impressions: 0, clicks: 0, requests: 0 };
+        cur.usd += Number(m.ESTIMATED_EARNINGS?.microsValue || 0) / 1e6;
+        cur.impressions += int(m.IMPRESSIONS);
+        cur.clicks += int(m.CLICKS);
+        cur.requests += int(m.AD_REQUESTS);
+        byDay.set(day, cur);
     }
-    return rows;
+    return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
 
 function ymd(day: string): { year: number; month: number; day: number } {
@@ -151,7 +156,7 @@ function ymd(day: string): { year: number; month: number; day: number } {
  * yayıncı hesabının OAuth yenileme belirteci gerekir (gizli değer olarak saklanır). */
 export async function syncAdmob(
     db: Firestore,
-    cfg: { clientId: string; clientSecret: string; refreshToken: string; publisherId: string },
+    cfg: { clientId: string; clientSecret: string; refreshToken: string; publisherId: string; appIds: string[] },
     fromDay: string,
     toDay: string,
 ): Promise<number> {
@@ -171,7 +176,10 @@ export async function syncAdmob(
         body: JSON.stringify({
             reportSpec: {
                 dateRange: { startDate: ymd(fromDay), endDate: ymd(toDay) },
-                dimensions: ["DATE"],
+                // AdMob hesabı birden çok uygulama içerir (Foods, Cosmetics): rapor yalnız bu uygulamanın
+                // AdMob uygulama kimliklerine süzülür. Süzgeçsiz rapor bütün uygulamaların gelirini toplar.
+                dimensions: ["DATE", "APP"],
+                dimensionFilters: [{ dimension: "APP", matchesAny: { values: cfg.appIds } }],
                 metrics: ["ESTIMATED_EARNINGS", "IMPRESSIONS", "CLICKS", "AD_REQUESTS"],
                 // Kazanç hesabın para biriminde gelir; USD istenir ki abonelik geliriyle aynı birimde toplansın.
                 localizationSettings: { currencyCode: "USD" },
@@ -179,9 +187,16 @@ export async function syncAdmob(
         }),
     });
     if (!res.ok) throw new Error(`AdMob raporu alınamadı (${res.status}): ${(await res.text()).slice(0, 200)}`);
-    const rows = parseAdmobReport(await res.json());
+    if (cfg.appIds.length === 0) throw new Error("AdMob uygulama kimliği tanımlı değil");
+    const rows = parseAdmobReport(await res.json(), cfg.appIds);
+    const seen = new Set(rows.map((r) => r.day));
     for (const r of rows) {
         await db.doc(`admob_daily/${r.day}`).set({ ...r, updatedAt: FieldValue.serverTimestamp() });
+    }
+    // Aralıkta rapor satırı olmayan günler sıfırlanır: önceki (süzgeçsiz) çekimden kalan değer durmasın.
+    for (let t = Date.parse(`${fromDay}T12:00:00Z`); t <= Date.parse(`${toDay}T12:00:00Z`); t += 86400000) {
+        const day = new Date(t).toISOString().slice(0, 10);
+        if (!seen.has(day)) await db.doc(`admob_daily/${day}`).set({ day, usd: 0, impressions: 0, clicks: 0, requests: 0, updatedAt: FieldValue.serverTimestamp() });
     }
     return rows.length;
 }

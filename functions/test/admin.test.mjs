@@ -155,6 +155,13 @@ test("gelir: AdMob raporu satırlara çevrilir", () => {
     assert.deepEqual(parseAdmobReport(null), []);
 });
 
+test("gelir: AdMob raporunda aynı günün uygulamaları toplanır, başka uygulama sayılmaz", () => {
+    const row = (app, micros, imp) => ({ row: { dimensionValues: { DATE: { value: "20261203" }, APP: { value: app } }, metricValues: { ESTIMATED_EARNINGS: { microsValue: String(micros) }, IMPRESSIONS: { integerValue: String(imp) } } } });
+    const payload = [row("uygulama~android", 1000000, 10), row("uygulama~ios", 500000, 4), row("baska~uygulama", 9000000, 90)];
+    assert.deepEqual(parseAdmobReport(payload, ["uygulama~android", "uygulama~ios"]), [{ day: "2026-12-03", usd: 1.5, impressions: 14, clicks: 0, requests: 0 }]);
+    assert.equal(parseAdmobReport(payload)[0].usd, 10.5);
+});
+
 test("kurulum: geçerli veri okunur, bozuk alan boş kalır, kimliksiz veri reddedilir", () => {
     const ok = parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", appVersion: "4.4.0", build: 23, lang: "TR", region: "tr", deviceId: "ABCDEF12-3456", pushToken: "ExponentPushToken[abcdefghijklmnop]" });
     assert.equal(ok.lang, "tr");

@@ -434,12 +434,16 @@ export const share = onRequest(
  * (AdMob API servis hesabı kabul etmez). Yayıncı kimliği gizli değildir, uygulama kimliklerinde zaten görünür. */
 const ADMOB_SECRETS = ["ADMOB_CLIENT_ID", "ADMOB_CLIENT_SECRET", "ADMOB_REFRESH_TOKEN"];
 const ADMOB_PUBLISHER_ID = "pub-5745551393591703";
+// Bu uygulamanın AdMob uygulama kimlikleri (Android ve iOS). Aynı AdMob hesabında başka uygulamalar da var:
+// rapor yalnız bunlara süzülür. Kimlikler gizli değildir, uygulama yapılandırmasında zaten görünür.
+const ADMOB_APP_IDS = ["ca-app-pub-5745551393591703~9022078771", "ca-app-pub-5745551393591703~1249093946"];
 function admobConfig() {
     return {
         clientId: String(process.env.ADMOB_CLIENT_ID || ""),
         clientSecret: String(process.env.ADMOB_CLIENT_SECRET || ""),
         refreshToken: String(process.env.ADMOB_REFRESH_TOKEN || ""),
         publisherId: ADMOB_PUBLISHER_ID,
+        appIds: ADMOB_APP_IDS,
     };
 }
 
