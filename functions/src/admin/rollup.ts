@@ -5,6 +5,7 @@
 import type { Auth, UserRecord } from "firebase-admin/auth";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { purgeUserTelemetry } from "./telemetry";
+import { loadTestInfo } from "./testing";
 import { addDays, dayStart, istanbulDay, parsePricing, costUsd } from "./usage";
 
 export interface AuthUserLite {
@@ -138,16 +139,22 @@ interface InstallAgg {
     region: Record<string, number>;
     /** O gün ilk kez görülen kurulumların platforma göre dağılımı (mağaza rakamlarıyla karşılaştırma için). */
     newByPlatform: Record<string, number>;
+    /** Sayılmayan test kurulumu (simülatör, emülatör, mağaza incelemesi). Yukarıdaki sayılara dahil değildir. */
+    test: number;
 }
 
-async function aggregateInstalls(db: Firestore, day: string): Promise<InstallAgg> {
-    const agg: InstallAgg = { total: 0, newCount: 0, active1: 0, active7: 0, active30: 0, push: 0, platform: {}, version: {}, lang: {}, region: {}, newByPlatform: {} };
+async function aggregateInstalls(db: Firestore, day: string, testInstalls: Set<string>): Promise<InstallAgg> {
+    const agg: InstallAgg = { total: 0, newCount: 0, active1: 0, active7: 0, active30: 0, push: 0, platform: {}, version: {}, lang: {}, region: {}, newByPlatform: {}, test: 0 };
     const d7 = addDays(day, -6);
     const d30 = addDays(day, -29);
     const snap = await db.collection("installs").select("firstSeenDay", "lastSeenDay", "platform", "appVersion", "lang", "region", "pushToken").get();
     for (const doc of snap.docs) {
         const first = String(doc.get("firstSeenDay") || "");
         if (first > day) continue;
+        if (testInstalls.has(doc.id)) {
+            agg.test++;
+            continue;
+        }
         const last = String(doc.get("lastSeenDay") || "");
         agg.total++;
         if (first === day) {
@@ -235,8 +242,11 @@ export async function buildDay(db: Firestore, auth: Auth, day: string, opts: { l
     const rewards: Record<string, number> = {};
     for (const d of ledgerSnap.docs) bump(rewards, `${d.get("source") || "?"}:${d.get("type") || "?"}`);
 
-    let installs: unknown = await aggregateInstalls(db, day);
-    let userCounts = countUsers(users, day, opts.live);
+    // Test cihazları ve o cihazlarda açılan hesaplar sayılmaz (bkz. testing.ts).
+    const test = await loadTestInfo(db, true);
+    let installs: unknown = await aggregateInstalls(db, day, test.installs);
+    const realUsers = users.filter((u) => !test.uids.has(u.uid));
+    let userCounts = countUsers(realUsers, day, opts.live);
     if (!opts.live) {
         // Geçmiş gün yeniden hesaplanıyor: etkin kullanıcı ve kurulum etkinliği o gün ölçülmüştü, bugünden
         // yeniden üretilemez. Eski belgede varsa korunur, yoksa null kalır.
@@ -253,6 +263,7 @@ export async function buildDay(db: Firestore, auth: Auth, day: string, opts: { l
         day,
         live: opts.live,
         users: userCounts,
+        testUsers: users.length - realUsers.length,
         scans,
         feedback,
         ai: {

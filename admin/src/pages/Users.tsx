@@ -6,7 +6,7 @@ import { Badge, Input, Select, Tabs, useApi } from "../ui/kit";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
 
-type Kind = "all" | "registered" | "anonymous" | "premium";
+type Kind = "all" | "registered" | "anonymous" | "premium" | "test";
 
 export default function UsersPage() {
     const nav = useNavigate();
@@ -34,7 +34,7 @@ export default function UsersPage() {
         },
         {
             key: "type", title: "Tür",
-            render: (r) => r.anonymous ? <Badge>Misafir</Badge> : <Badge tone="info">{r.providers.map((p: string) => PROVIDER_LABEL[p] || p).join(", ") || "Kayıtlı"}</Badge>,
+            render: (r) => r.test ? <Badge tone="warning">Test</Badge> : r.anonymous ? <Badge>Misafir</Badge> : <Badge tone="info">{r.providers.map((p: string) => PROVIDER_LABEL[p] || p).join(", ") || "Kayıtlı"}</Badge>,
         },
         {
             key: "plan", title: "Plan",
@@ -58,6 +58,7 @@ export default function UsersPage() {
                             { id: "anonymous", label: "Misafir", count: counts?.anonymous },
                             { id: "premium", label: "Premium", count: counts?.premium },
                             { id: "all", label: "Tümü", count: counts?.all },
+                            { id: "test", label: "Test", count: counts?.test },
                         ]}
                     />
                     <div className="relative min-w-0 flex-1 basis-48">

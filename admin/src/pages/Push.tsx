@@ -71,7 +71,7 @@ export default function Push() {
                     {stats.data.tokens === 0 && <Notice tone="warning">Bildirim alabilecek cihaz henüz yok. Kullanıcılar 4.5.0 sürümünde onay ekranını görüp bildirimleri açtıkça burada birikir.</Notice>}
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Stat label="Kampanya bildirimi ulaşacak" value={fmtInt(stats.data.reachMarketing || 0)} sub={`iOS ${fmtInt(stats.data.reachPlatform?.ios || 0)}, Android ${fmtInt(stats.data.reachPlatform?.android || 0)}. Sistem izni ve kampanya onayı açık.`} tone="primary" />
-                        <Stat label="Hizmet bildirimi ulaşacak" value={fmtInt(stats.data.tokens)} sub={`Sistem izni açık cihaz. ${fmtInt(stats.data.installs)} kurulumun ${fmtPct(stats.data.tokens, stats.data.installs)} kadarı.`} />
+                        <Stat label="Hizmet bildirimi ulaşacak" value={fmtInt(stats.data.tokens)} sub={`Sistem izni açık cihaz. ${fmtInt(stats.data.installs)} kurulumun ${fmtPct(stats.data.tokens, stats.data.installs)} kadarı. ${fmtInt(stats.data.testInstalls || 0)} test cihazı sayılmadı.`} />
                         <Stat label="Onay ekranında kabul eden" value={fmtInt(stats.data.optIn?.accepted || 0)} sub={`${fmtInt(stats.data.optIn?.declined || 0)} şimdi değil, ${fmtInt(stats.data.optIn?.denied || 0)} sistem iznini reddetti`} tone="success" />
                         <Stat label="Henüz sorulmayan" value={fmtInt(stats.data.optIn?.none || 0)} sub="Eski sürümde kalan ya da ekranı henüz görmeyen kurulum" />
                     </div>

@@ -311,3 +311,41 @@ test("cihaz ölçüsü: kimlik biçiminden platform, ilk kullanım gününe gör
     assert.deepEqual(g.totals, { ios: 1, android: 2, other: 1 });
     assert.deepEqual(g.days, [{ day: "2026-12-01", ios: 0, android: 2, other: 0 }, { day: "2026-12-02", ios: 1, android: 0, other: 0 }]);
 });
+
+import testingPkg from "../lib/admin/testing.js";
+const { classifyInstalls, testUidsOf, parseTestSettings, cmpVersion } = testingPkg;
+
+test("test cihazı: emülatör, tekrar kurulum, yayın öncesi sürüm ve elle işaret ayrılır", () => {
+    const s = parseTestSettings({ installs: ["elle-1"], releases: { android: { "4.4.0": "2026-12-04" } } }, { iosLatest: "4.3.0", androidLatest: "4.4.0" });
+    const installs = [
+        { id: "emu", platform: "android", model: "sdk_gphone64_arm64", appVersion: "4.4.0", firstSeenDay: "2026-12-05", deviceHash: "e1", uids: ["u-emu"] },
+        { id: "r1", platform: "android", model: "OnePlus8Pro", appVersion: "4.4.0", firstSeenDay: "2026-12-05", deviceHash: "robot", uids: ["u-r1", "u-r2"] },
+        { id: "r2", platform: "android", model: "OnePlus8Pro", appVersion: "4.4.0", firstSeenDay: "2026-12-05", deviceHash: "robot", uids: ["u-r3"] },
+        { id: "r3", platform: "android", model: "OnePlus8Pro", appVersion: "4.4.0", firstSeenDay: "2026-12-05", deviceHash: "robot", uids: ["u-r4"] },
+        { id: "sim", platform: "ios", model: "", appVersion: "4.5.0", firstVersion: "4.5.0", firstSeenDay: "2026-12-04", deviceHash: "s1", uids: ["u-sim"] },
+        { id: "erken", platform: "android", model: "Pixel 9", appVersion: "4.4.0", firstVersion: "4.4.0", firstSeenDay: "2026-12-03", deviceHash: "p1", uids: ["u-erken"] },
+        { id: "gercek", platform: "android", model: "SM-S921B", appVersion: "4.4.0", firstVersion: "4.4.0", firstSeenDay: "2026-12-05", deviceHash: "g1", uids: ["u-gercek"] },
+        { id: "gercek2", platform: "android", model: "SM-S921B", appVersion: "4.4.0", firstVersion: "4.4.0", firstSeenDay: "2026-12-06", deviceHash: "g1", uids: ["u-gercek"] },
+        { id: "elle-1", platform: "ios", model: "", appVersion: "4.3.0", firstSeenDay: "2026-12-05", deviceHash: "m1", uids: ["u-elle", "u-gercek"] },
+    ];
+    const r = classifyInstalls(installs, s);
+    assert.equal(r.get("emu"), "emulator");
+    assert.equal(r.get("r1"), "repeat");
+    assert.equal(r.get("r3"), "repeat");
+    assert.equal(r.get("sim"), "prerelease");
+    assert.equal(r.get("erken"), "prerelease");
+    assert.equal(r.get("elle-1"), "manual");
+    assert.equal(r.has("gercek"), false);
+    assert.equal(r.has("gercek2"), false);
+    const uids = testUidsOf(installs, r, s.uids);
+    assert.equal(uids.has("u-r2"), true);
+    assert.equal(uids.has("u-sim"), true);
+    assert.equal(uids.has("u-elle"), true);
+    // Gerçek bir kurulumda da görülen hesap test sayılmaz.
+    assert.equal(uids.has("u-gercek"), false);
+    // Elle "gerçek" denen kurulum kendiliğinden kurala girmez.
+    const s2 = parseTestSettings({ real: ["emu"] }, { iosLatest: "4.5.0", androidLatest: "4.4.0" });
+    assert.equal(classifyInstalls(installs, s2).has("emu"), false);
+    assert.equal(classifyInstalls(installs, s2).has("sim"), false);
+    assert.equal(cmpVersion("4.10.0", "4.9.9"), 1);
+});

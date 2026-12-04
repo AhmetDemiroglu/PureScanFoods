@@ -85,7 +85,8 @@ export function buildMessages(targets: PushTarget[], content: PushContent): Arra
     }));
 }
 
-export async function resolveTargets(db: Firestore, audience: PushAudience): Promise<PushTarget[]> {
+/** `skip`: gönderim dışı kalacak kurulumlar (test cihazları). Tek kullanıcıya gönderimde uygulanmaz. */
+export async function resolveTargets(db: Firestore, audience: PushAudience, skip?: Set<string>): Promise<PushTarget[]> {
     const base = audience.uid ? db.collection("installs").where("uid", "==", audience.uid) : db.collection("installs");
     const snap = await base.get();
     const seen = new Set<string>();
@@ -94,6 +95,7 @@ export async function resolveTargets(db: Firestore, audience: PushAudience): Pro
         const d = doc.data();
         const token = d.pushToken;
         if (!isExpoToken(token) || seen.has(token)) continue;
+        if (!audience.uid && skip?.has(doc.id)) continue;
         if (!matchesAudience(d, audience)) continue;
         seen.add(token);
         out.push({ installId: doc.id, token, lang: String(d.lang || "en"), platform: String(d.platform || "") });

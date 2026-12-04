@@ -11,6 +11,7 @@ import { audit, type Actor } from "./auth";
 import { cleanLink, cleanLocalized, resolveTargets, sendToTargets, type PushAudience } from "./push";
 import { allAuthUsers, buildDay, dropAuthCache, liteOf, type AuthUserLite } from "./rollup";
 import { groupDevices } from "./stores";
+import { loadTestInfo, markTest, recordReleases } from "./testing";
 import { addDays, dayStart, istanbulDay, parsePricing } from "./usage";
 
 export interface AdminCtx {
@@ -232,11 +233,15 @@ export const handlers: Record<string, Handler> = {
 
     /* ───── Kullanıcılar ───── */
     "users.list": async ({ db, auth }, p) => {
-        const all = await allAuthUsers(auth);
+        const everyone = await allAuthUsers(auth);
         const sets = await premiumUidSet(db);
+        // Test hesapları (simülatör, emülatör, mağaza incelemesi) yalnız "test" sekmesinde görünür, sayılara girmez.
+        const test = await loadTestInfo(db);
+        const testUsers = everyone.filter((u) => test.uids.has(u.uid));
+        const all = everyone.filter((u) => !test.uids.has(u.uid));
         const q = typeof p.q === "string" ? p.q.trim().toLowerCase().slice(0, 100) : "";
         const kind = String(p.kind || "all");
-        let rows = all.filter((u) => {
+        let rows = (kind === "test" ? testUsers : all).filter((u) => {
             if (kind === "registered" && u.anonymous) return false;
             if (kind === "anonymous" && !u.anonymous) return false;
             if (kind === "premium" && !sets.vip.has(u.uid) && !sets.rc.has(u.uid)) return false;
@@ -253,8 +258,8 @@ export const handlers: Record<string, Handler> = {
             total: rows.length,
             page,
             pageSize,
-            counts: { all: all.length, registered: all.filter((u) => !u.anonymous).length, anonymous: all.filter((u) => u.anonymous).length, premium: new Set([...sets.vip, ...sets.rc]).size },
-            rows: slice.map((u, i) => userRow(u, docs[i]?.data(), sets)),
+            counts: { all: all.length, registered: all.filter((u) => !u.anonymous).length, anonymous: all.filter((u) => u.anonymous).length, premium: [...new Set([...sets.vip, ...sets.rc])].filter((id) => !test.uids.has(id)).length, test: testUsers.length },
+            rows: slice.map((u, i) => ({ ...userRow(u, docs[i]?.data(), sets), test: test.uids.has(u.uid) })),
         };
     },
     "users.get": async ({ db, auth }, p) => {
@@ -291,8 +296,11 @@ export const handlers: Record<string, Handler> = {
         }
         const data = userSnap.data() || {};
         const grant = (await db.doc(`premium_grants/${uid}`).get()).data() || null;
+        const testInfo = await loadTestInfo(db);
         return {
             uid,
+            test: testInfo.uids.has(uid),
+            testManual: testInfo.settings.uids.includes(uid),
             grant: plain(grant),
             auth: record ? liteOf(record) : null,
             profile: plain(data),
@@ -547,7 +555,11 @@ export const handlers: Record<string, Handler> = {
         const ref = db.doc(name === "limits" ? "config/app" : `config/${name}`);
         const before = (await ref.get()).data() || null;
         if (name === "limits") await ref.set({ limits: doc, limitsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
-        else if (name === "app") await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        else if (name === "app") {
+            await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+            // Güncel sürüm yükseldiyse o sürümün yayın günü yazılır: daha önce açılan kurulumlar test sayılır.
+            await recordReleases(db, before, doc);
+        }
         else await ref.set({ ...doc, updatedAt: FieldValue.serverTimestamp() });
         await audit(db, actor, "config.save", name === "limits" ? "config/app.limits" : ref.path, { before: plain(name === "limits" ? before?.limits ?? null : before), after: doc });
         return { ok: true };
@@ -607,13 +619,23 @@ export const handlers: Record<string, Handler> = {
     "installs.list": async ({ db }, p) => {
         const snap = await db.collection("installs").orderBy("lastSeenAt", "desc").limit(intIn(Number(p.limit), 10, 1000, 300)).get();
         const total = await db.collection("installs").count().get();
+        const test = await loadTestInfo(db);
         return {
             total: total.data().count,
+            test: test.installs.size,
+            latest: test.settings.latest,
             rows: snap.docs.map((d) => {
                 const { pushToken, deviceHash, uids, ...rest } = d.data();
-                return { id: d.id, push: !!pushToken, accounts: Array.isArray(uids) ? uids.length : 1, ...(plain(rest) as object) };
+                return { id: d.id, push: !!pushToken, accounts: Array.isArray(uids) ? uids.length : 1, test: test.reasons.get(d.id) || "", ...(plain(rest) as object) };
             }),
         };
+    },
+    "test.mark": async ({ db, actor }, p) => {
+        const kind = p.kind === "uid" ? "uid" : "install";
+        const id = typeof p.id === "string" && /^[A-Za-z0-9-]{6,128}$/.test(p.id) ? p.id : bad("Kimlik gerekli");
+        await markTest(db, kind, id, p.on === true);
+        await audit(db, actor, "test.mark", `admin_settings/testing`, { kind, id, on: p.on === true });
+        return { ok: true };
     },
     "links.stats": async ({ db }, p) => {
         const { from, to } = range(p, 30);
@@ -657,8 +679,11 @@ export const handlers: Record<string, Handler> = {
     "push.stats": async ({ db }) => {
         const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion", "marketing", "pushOptIn", "pushOptInAsks", "pushGoneAt").get();
         const add = (m: Record<string, number>, k: string) => { m[k || "?"] = (m[k || "?"] || 0) + 1; };
+        const test = await loadTestInfo(db);
         const out = {
-            installs: snap.size,
+            installs: 0,
+            /** Sayılmayan test kurulumu. */
+            testInstalls: 0,
             /** Sistem bildirim izni açık (token var): hizmet bildirimi bu cihazlara ulaşır. */
             tokens: 0,
             /** Sistem izni açık VE kampanya onayı açık: kampanya bildirimi bu cihazlara ulaşır. */
@@ -679,6 +704,11 @@ export const handlers: Record<string, Handler> = {
             reachLang: {} as Record<string, number>,
         };
         for (const d of snap.docs) {
+            if (test.installs.has(d.id)) {
+                out.testInstalls++;
+                continue;
+            }
+            out.installs++;
             const token = !!d.get("pushToken");
             const consent = d.get("marketing") === true;
             const status = String(d.get("pushOptIn") || "");
@@ -708,7 +738,7 @@ export const handlers: Record<string, Handler> = {
     "push.preview": async ({ db }, p) => {
         const audience = cleanAudience(p.audience);
         if (p.kind !== "service") audience.marketingOnly = true;
-        const targets = await resolveTargets(db, audience);
+        const targets = await resolveTargets(db, audience, (await loadTestInfo(db)).installs);
         return { count: targets.length };
     },
     "push.send": async ({ db, actor }, p) => {
@@ -723,7 +753,7 @@ export const handlers: Record<string, Handler> = {
         if (p.test === true) audience.uid = actor.uid;
         else if (kind === "marketing") audience.marketingOnly = true;
         const link = cleanLink(p.link);
-        const targets = await resolveTargets(db, audience);
+        const targets = await resolveTargets(db, audience, (await loadTestInfo(db)).installs);
         if (targets.length === 0) throw new HttpsError("failed-precondition", "Bu kitlede bildirim alabilecek cihaz yok.");
         const summary = await sendToTargets(db, targets, { title, body, link });
         const ref = await db.collection("push_sends").add({

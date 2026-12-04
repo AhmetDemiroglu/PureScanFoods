@@ -84,6 +84,7 @@ export default function UserDetail() {
                     <div className="px-5 pt-2">
                         <Row label="Kullanıcı kimliği"><span className="font-mono text-xs">{uid}</span></Row>
                         <Row label="E-posta">{a?.email || p.email || "-"}</Row>
+                        {data.test && <Row label="Sayım">Test hesabı (sayılara girmez)</Row>}
                         <Row label="Giriş yöntemi">{a ? (a.anonymous ? "Misafir" : a.providers.map((x: string) => PROVIDER_LABEL[x] || x).join(", ")) : "Hesap silinmiş"}</Row>
                         <Row label="Kayıt">{fmtDateTime(a?.createdMs)}</Row>
                         <Row label="Son giriş">{fmtDateTime(a?.lastSignInMs)}</Row>
