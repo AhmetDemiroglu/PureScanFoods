@@ -38,7 +38,7 @@ export default function UsersPage() {
         },
         {
             key: "plan", title: "Plan",
-            render: (r) => r.rc ? <Badge tone="success">Abone</Badge> : r.vip ? <Badge tone="primary">Elle premium{r.premiumUntil ? `, ${fmtDate(r.premiumUntil)}` : ""}</Badge> : <span className="text-faint">Ücretsiz</span>,
+            render: (r) => r.rc ? (r.trial ? <Badge tone="warning">Ücretsiz deneme</Badge> : <Badge tone="success">Abone</Badge>) : r.vip ? <Badge tone="primary">Elle premium{r.premiumUntil ? `, ${fmtDate(r.premiumUntil)}` : ""}</Badge> : <span className="text-faint">Ücretsiz</span>,
         },
         { key: "device", title: "Cihaz", wide: true, render: (r) => r.platform ? `${r.platform === "ios" ? "iOS" : "Android"} ${r.appVersion}` : <span className="text-faint">-</span> },
         { key: "created", title: "Kayıt", align: "right", render: (r) => fmtDate(r.createdMs) },

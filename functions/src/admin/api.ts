@@ -125,17 +125,19 @@ async function campaignSummary(db: Firestore, id: string, data: Record<string, u
 
 /* ───── Kullanıcılar ───── */
 
-async function premiumUidSet(db: Firestore): Promise<{ vip: Set<string>; rc: Set<string>; until: Map<string, number | null> }> {
+async function premiumUidSet(db: Firestore): Promise<{ vip: Set<string>; rc: Set<string>; trial: Set<string>; until: Map<string, number | null> }> {
     const [vip, rc, grants] = await Promise.all([
         db.collection("users").where("subscriptionStatus", "==", "premium").select().get(),
-        db.collection("users").where("rc.entitled", "==", true).select().get(),
+        db.collection("users").where("rc.entitled", "==", true).select("rc.periodType").get(),
         db.collection("premium_grants").select("until").get(),
     ]);
     const until = new Map<string, number | null>(grants.docs.map((d) => [d.id, (d.get("until") as Timestamp | null)?.toMillis?.() ?? null]));
-    return { vip: new Set(vip.docs.map((d) => d.id)), rc: new Set(rc.docs.map((d) => d.id)), until };
+    // Ücretsiz deneme dönemindeki abonelik (mağaza teklifi ya da kampanya kodu) ücretli aboneden ayrı sayılır.
+    const trial = new Set(rc.docs.filter((d) => String(d.get("rc.periodType") || "").toUpperCase() === "TRIAL").map((d) => d.id));
+    return { vip: new Set(vip.docs.map((d) => d.id)), rc: new Set(rc.docs.map((d) => d.id)), trial, until };
 }
 
-function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { vip: Set<string>; rc: Set<string>; until: Map<string, number | null> }): Record<string, unknown> {
+function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { vip: Set<string>; rc: Set<string>; trial: Set<string>; until: Map<string, number | null> }): Record<string, unknown> {
     return {
         uid: u.uid,
         email: u.email || doc?.email || "",
@@ -147,6 +149,7 @@ function userRow(u: AuthUserLite, doc: Record<string, any> | undefined, sets: { 
         disabled: u.disabled,
         vip: sets.vip.has(u.uid),
         rc: sets.rc.has(u.uid),
+        trial: sets.trial.has(u.uid),
         premiumUntil: sets.until.get(u.uid) ?? null,
         platform: doc?.platform || "",
         appVersion: doc?.appVersion || "",
@@ -211,7 +214,7 @@ export const handlers: Record<string, Handler> = {
         return {
             from, to, today, days: days.sort((a, b) => String(a.day).localeCompare(String(b.day))),
             devices: deviceCount.data().count,
-            premium: { vip: premium.vip.size, rc: premium.rc.size, total: new Set([...premium.vip, ...premium.rc]).size },
+            premium: { vip: premium.vip.size, rc: premium.rc.size, trial: premium.trial.size, paid: premium.rc.size - premium.trial.size, total: new Set([...premium.vip, ...premium.rc]).size },
         };
     },
     "stats.rebuild": async ({ db, auth, actor }, p) => {

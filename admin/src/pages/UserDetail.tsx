@@ -65,7 +65,7 @@ export default function UserDetail() {
             <div className="flex flex-wrap items-center gap-2">
                 <Link to="/users" className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-[13px] font-semibold text-muted hover:bg-soft hover:text-text"><ArrowLeft size={15} /> Kullanıcılar</Link>
                 <h2 className="min-w-0 flex-1 truncate font-display text-xl">{name}</h2>
-                {rc && <Badge tone="success">Abone</Badge>}
+                {rc && (String(p.rc?.periodType || "").toUpperCase() === "TRIAL" ? <Badge tone="warning">Ücretsiz deneme</Badge> : <Badge tone="success">Abone</Badge>)}
                 {vip && <Badge tone="primary">Elle premium{data.grant?.until ? `, ${fmtDate(data.grant.until)} tarihine kadar` : ", süresiz"}</Badge>}
                 {!rc && !vip && <Badge>Ücretsiz</Badge>}
                 <Button size="sm" onClick={() => setCreditOpen(true)}><Gift size={15} /> Hak ekle</Button>

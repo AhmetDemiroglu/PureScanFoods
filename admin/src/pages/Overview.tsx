@@ -58,7 +58,7 @@ export default function Overview() {
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Stat label="Toplam kullanıcı" value={fmtInt(last?.users?.total)} sub={`${fmtInt(last?.users?.registered)} kayıtlı, ${fmtInt(last?.users?.anonymous)} misafir`} />
                         <Stat label="Etkin kullanıcı (7 gün)" value={fmtInt(last?.users?.active7 ?? undefined)} sub={`Bugün ${fmtInt(last?.users?.active1 ?? undefined)}, 30 gün ${fmtInt(last?.users?.active30 ?? undefined)}`} tone="primary" />
-                        <Stat label="Premium" value={fmtInt(data.premium?.total)} sub={`${fmtInt(data.premium?.rc)} abonelik (bağlantıdan sonra), ${fmtInt(data.premium?.vip)} elle`} />
+                        <Stat label="Premium" value={fmtInt(data.premium?.total)} sub={`${fmtInt(data.premium?.paid ?? data.premium?.rc)} ücretli abone, ${fmtInt(data.premium?.trial ?? 0)} ücretsiz deneme, ${fmtInt(data.premium?.vip)} elle`} />
                         <Stat label="Tarama yapan cihaz" value={fmtInt(data.devices)} sub="Bugüne kadar, eşsiz cihaz" />
                         <Stat label="Tarama (aralık)" value={fmtInt(sum((d) => d.scans))} sub={`Bugün ${fmtInt(Math.max(0, last?.scans || 0))}`} />
                         <Stat label="Yeni kullanıcı (aralık)" value={fmtInt(sum((d) => d.users?.newTotal))} sub={`${fmtInt(sum((d) => d.users?.newRegistered))} kayıtlı`} />
