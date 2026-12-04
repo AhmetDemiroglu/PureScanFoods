@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
 import { askPushPermission, shouldAskAfterScan } from "../lib/push";
 import { reportError, syncInstall } from "../lib/telemetry";
+import { withPickerRetry } from "../lib/pickerRetry";
 import { readNutritionTable, type TablePhoto } from "../lib/nutritionTableReader";
 import { useCameraPermissions } from "expo-camera";
 import ScanCamera, { type CameraShot } from "../components/scan/ScanCamera";
@@ -485,7 +486,7 @@ export default function ProductResultScreen() {
     const pickTableFromGallery = async () => {
         if (tableBusy) return;
         try {
-            const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+            const picked = await withPickerRetry(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 }));
             const asset = picked.canceled ? null : picked.assets?.[0];
             if (!asset?.uri) return;
             setShowTableCam(false);

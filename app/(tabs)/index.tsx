@@ -20,6 +20,7 @@ import { scanToResultData } from "../../lib/scanHistory";
 import { computeHomeLayout, LAST_SCAN_STRIP_SPACE } from "../../lib/heroLayout";
 import { callGemini } from "../../lib/api";
 import { reportError } from "../../lib/telemetry";
+import { withPickerRetry } from "../../lib/pickerRetry";
 import { TempStore } from "../../lib/tempStore";
 import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/prompt";
 import { endpointFor, extractText, jsonConfig } from "../../lib/aiModels";
@@ -551,11 +552,11 @@ export default function ScanScreen() {
     if (!checkLimit()) return;
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await withPickerRetry(() => ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         base64: true,
         quality: 0.3,
-      });
+      }));
 
       if (!result.canceled && result.assets[0].base64) {
         setProcessingMode("camera");
