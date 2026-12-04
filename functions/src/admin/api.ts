@@ -655,17 +655,53 @@ export const handlers: Record<string, Handler> = {
 
     /* ───── Push ───── */
     "push.stats": async ({ db }) => {
-        const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion", "marketing").get();
-        const out = { installs: snap.size, tokens: 0, marketing: 0, platform: {} as Record<string, number>, lang: {} as Record<string, number>, premium: 0, version: {} as Record<string, number> };
+        const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion", "marketing", "pushOptIn", "pushOptInAsks", "pushGoneAt").get();
+        const add = (m: Record<string, number>, k: string) => { m[k || "?"] = (m[k || "?"] || 0) + 1; };
+        const out = {
+            installs: snap.size,
+            /** Sistem bildirim izni açık (token var): hizmet bildirimi bu cihazlara ulaşır. */
+            tokens: 0,
+            /** Sistem izni açık VE kampanya onayı açık: kampanya bildirimi bu cihazlara ulaşır. */
+            reachMarketing: 0,
+            /** Kampanya onayı açık ama sistem izni yok (bildirim ulaşmaz). */
+            consentNoToken: 0,
+            /** Sistem izni açık ama kampanya onayı yok (yalnız hizmet bildirimi alır). */
+            tokenNoConsent: 0,
+            marketing: 0,
+            premium: 0,
+            /** Onay ekranının sonucu. none: henüz sorulmadı (eski sürüm ya da ekranı görmedi). */
+            optIn: { accepted: 0, declined: 0, denied: 0, none: 0, declinedTwice: 0 },
+            removed: 0,
+            platform: {} as Record<string, number>,
+            lang: {} as Record<string, number>,
+            version: {} as Record<string, number>,
+            reachPlatform: {} as Record<string, number>,
+            reachLang: {} as Record<string, number>,
+        };
         for (const d of snap.docs) {
-            if (!d.get("pushToken")) continue;
+            const token = !!d.get("pushToken");
+            const consent = d.get("marketing") === true;
+            const status = String(d.get("pushOptIn") || "");
+            if (status === "accepted") out.optIn.accepted++;
+            else if (status === "declined") {
+                out.optIn.declined++;
+                if (Number(d.get("pushOptInAsks") || 0) >= 2) out.optIn.declinedTwice++;
+            } else if (status === "denied") out.optIn.denied++;
+            else out.optIn.none++;
+            if (d.get("pushGoneAt")) out.removed++;
+            if (consent) out.marketing++;
+            if (consent && !token) out.consentNoToken++;
+            if (!token) continue;
             out.tokens++;
-            const add = (m: Record<string, number>, k: string) => { m[k || "?"] = (m[k || "?"] || 0) + 1; };
             add(out.platform, String(d.get("platform") || ""));
             add(out.lang, String(d.get("lang") || ""));
             add(out.version, String(d.get("appVersion") || ""));
             if (d.get("premium") === true) out.premium++;
-            if (d.get("marketing") === true) out.marketing++;
+            if (consent) {
+                out.reachMarketing++;
+                add(out.reachPlatform, String(d.get("platform") || ""));
+                add(out.reachLang, String(d.get("lang") || ""));
+            } else out.tokenNoConsent++;
         }
         return out;
     },

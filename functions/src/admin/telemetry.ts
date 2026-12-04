@@ -29,6 +29,9 @@ export interface InstallInput {
     pushOff: boolean;
     /** Kampanya ve duyuru bildirimi onayı. Göndermeyen eski sürümlerde false sayılır. */
     marketing: boolean;
+    /** Bildirim onay ekranının durumu: accepted, declined (şimdi değil), denied (sistem izni reddedildi). Boş: henüz sorulmadı. */
+    pushOptIn: string;
+    pushOptInAsks: number;
 }
 
 /** İstemci verisini savunmacı okur; kurulum kimliği geçersizse null. Saf fonksiyon. */
@@ -51,6 +54,8 @@ export function parseInstall(data: Record<string, unknown>): InstallInput | null
         pushToken: isExpoToken(data.pushToken) ? data.pushToken : null,
         pushOff: data.pushOff === true,
         marketing: data.marketing === true,
+        pushOptIn: data.pushOptIn === "accepted" || data.pushOptIn === "declined" || data.pushOptIn === "denied" ? data.pushOptIn : "",
+        pushOptInAsks: typeof data.pushOptInAsks === "number" && data.pushOptInAsks >= 1 && data.pushOptInAsks <= 9 ? Math.floor(data.pushOptInAsks) : 0,
     };
 }
 
@@ -80,6 +85,10 @@ export async function registerInstall(db: Firestore, uid: string, anonymous: boo
             lastSeenDay: day,
         };
         if (input.deviceHash) base.deviceHash = input.deviceHash;
+        if (input.pushOptIn) {
+            base.pushOptIn = input.pushOptIn;
+            base.pushOptInAsks = input.pushOptInAsks;
+        }
         if (input.pushToken) {
             base.pushToken = input.pushToken;
             base.pushAt = FieldValue.serverTimestamp();

@@ -1,13 +1,15 @@
 // Push bildirimleri (Expo Push). Token sunucuda installs/{kurulum} belgesinde durur (lib/telemetry.ts syncInstall).
-// İzin açık istenir (sessiz ya da geçici izin değil) ve yalnız anlamlı bir anda: girişten sonra ya da
-// misafir kullanıcının ikinci taramasından sonra. İlk açılışta izin penceresi çıkmaz.
+// İzin açık istenir (sessiz ya da geçici izin değil) ve yalnız kullanıcı bir düğmeye bastığında:
+// bildirim onay ekranındaki "Bildirimleri aç" (components/ui/PushOptInSheet.tsx) ya da Ayarlar'daki anahtar.
+// Uygulama kendiliğinden, arka planda izin penceresi AÇMAZ.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { parseOptInState, type OptInState } from "./pushOptIn";
 
 const ASKED_KEY = "@purescan_push_asked";
-const SCAN_COUNT_KEY = "@purescan_push_scan_count";
+const OPT_IN_KEY = "@purescan_push_optin";
 const MARKETING_KEY = "@purescan_push_marketing";
 
 /** Kampanya ve duyuru bildirimi onayı. Varsayılan KAPALI: kullanıcı Ayarlar'dan açıkça açar (App Store kuralı 4.5.4).
@@ -93,16 +95,12 @@ export async function askPushPermission(): Promise<PushState> {
     }
 }
 
-export async function wasPushAsked(): Promise<boolean> {
-    return (await AsyncStorage.getItem(ASKED_KEY).catch(() => null)) === "1";
+/** Bildirim onay ekranının durumu (lib/pushOptIn.ts). */
+export async function loadOptInState(): Promise<OptInState | null> {
+    return parseOptInState(await AsyncStorage.getItem(OPT_IN_KEY).catch(() => null));
 }
-
-/** Misafir kullanıcı için: ikinci kaydedilen taramadan sonra izin sorulur (ilk sonuçta tanıtım turu var). */
-export async function shouldAskAfterScan(): Promise<boolean> {
-    if (await wasPushAsked()) return false;
-    const n = Number(await AsyncStorage.getItem(SCAN_COUNT_KEY).catch(() => "0")) + 1;
-    await AsyncStorage.setItem(SCAN_COUNT_KEY, String(n)).catch(() => {});
-    return n >= 2;
+export async function saveOptInState(state: OptInState): Promise<void> {
+    await AsyncStorage.setItem(OPT_IN_KEY, JSON.stringify(state)).catch(() => {});
 }
 
 /** Bildirimin taşıdığı uygulama içi yol. Yalnız "/" ile başlayan yol kabul edilir. */

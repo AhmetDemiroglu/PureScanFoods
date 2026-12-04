@@ -9,7 +9,8 @@ import { AppColors } from "../../constants/colors";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useUser } from "../../context/UserContext";
-import { askPushPermission, currentPushState, getMarketingConsent, setMarketingConsent } from "../../lib/push";
+import { askPushPermission, currentPushState, getMarketingConsent, saveOptInState, setMarketingConsent } from "../../lib/push";
+import { MAX_ASKS } from "../../lib/pushOptIn";
 import { syncInstall } from "../../lib/telemetry";
 import {
   EmailAuthProvider,
@@ -154,13 +155,18 @@ export default function SettingsScreen() {
       }
       setMarketingPush(true);
       await setMarketingConsent(true);
-      await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: true });
+      const accepted = { status: "accepted" as const, askedAt: Date.now(), asks: MAX_ASKS };
+      await saveOptInState(accepted);
+      await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: true, optIn: accepted });
       return;
     }
     setMarketingPush(false);
     await setMarketingConsent(false);
+    // Kullanıcı kendi eliyle kapattı: onay ekranı bir daha kendiliğinden çıkmaz (soru hakkı dolmuş sayılır).
+    const declined = { status: "declined" as const, askedAt: Date.now(), asks: MAX_ASKS };
+    await saveOptInState(declined);
     const state = await currentPushState();
-    await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: false });
+    await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: false, optIn: declined });
   };
   const { familyMembers } = useUser();
   const router = useRouter();

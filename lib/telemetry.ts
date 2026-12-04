@@ -51,6 +51,8 @@ export interface InstallSyncOptions {
     pushOff?: boolean;
     /** Kampanya ve duyuru bildirimi onayı (Ayarlar'daki anahtar). */
     marketing?: boolean;
+    /** Bildirim onay ekranının durumu (panelde kaç kişinin kabul ya da ret ettiğini görmek için). */
+    optIn?: { status: string; asks: number } | null;
 }
 
 /** Kurulum kaydı. Aynı gün, aynı kullanıcı, aynı sürüm ve aynı bildirim durumunda yeniden gönderilmez. */
@@ -61,7 +63,7 @@ export async function syncInstall(opts: InstallSyncOptions): Promise<void> {
         const info = appInfo();
         if (info.platform !== "ios" && info.platform !== "android") return;
         const installId = await getInstallId();
-        const stamp = [today(), user.uid, info.appVersion, info.build, opts.premium ? "p" : "f", opts.pushToken ? opts.pushToken.slice(-12) : opts.pushOff ? "off" : "-", opts.marketing ? "m" : "n"].join("|");
+        const stamp = [today(), user.uid, info.appVersion, info.build, opts.premium ? "p" : "f", opts.pushToken ? opts.pushToken.slice(-12) : opts.pushOff ? "off" : "-", opts.marketing ? "m" : "n", opts.optIn ? `${opts.optIn.status}${opts.optIn.asks}` : "-"].join("|");
         const last = await AsyncStorage.getItem(INSTALL_SYNC_KEY).catch(() => null);
         if (last === stamp) return;
         const locale = getLocales()[0];
@@ -77,6 +79,8 @@ export async function syncInstall(opts: InstallSyncOptions): Promise<void> {
             pushToken: opts.pushToken || undefined,
             pushOff: opts.pushOff === true,
             marketing: opts.marketing === true,
+            pushOptIn: opts.optIn?.status || undefined,
+            pushOptInAsks: opts.optIn?.asks || undefined,
         });
         await AsyncStorage.setItem(INSTALL_SYNC_KEY, stamp).catch(() => {});
     } catch (e) {

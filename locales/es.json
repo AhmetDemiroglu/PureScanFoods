@@ -1147,8 +1147,7 @@
         "privacy": "Política de privacidad",
         "footnote": "Al continuar aceptas los Términos de uso y la Política de privacidad.",
         "accept": "He leído, entiendo y acepto.",
-        "cta": "Aceptar y empezar",
-        "marketing": "Quiero recibir ofertas y novedades. Puedo desactivarlo cuando quiera en Ajustes."
+        "cta": "Aceptar y empezar"
     },
     "header": {
         "plan": {
@@ -1369,5 +1368,11 @@
         "softBody": "Te esperan funciones nuevas y mejoras. Actualiza ahora si quieres.",
         "cta": "Actualizar",
         "later": "Más tarde"
+    },
+    "pushOptIn": {
+        "title": "Recibe ofertas y novedades",
+        "body": "Podemos enviarte descuentos, campañas y novedades como notificaciones. Puedes desactivarlo cuando quieras en Ajustes.",
+        "cta": "Activar notificaciones",
+        "later": "Ahora no"
     }
 }

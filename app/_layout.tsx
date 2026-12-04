@@ -28,6 +28,7 @@ import { ShellProvider } from "../context/ShellContext";
 import { WheelProvider } from "../context/WheelContext";
 import AppShellSidebar from "../components/shell/AppShellSidebar";
 import ErrorBoundary from "../components/ui/ErrorBoundary";
+import PushOptInSheet from "../components/ui/PushOptInSheet";
 import { configurePush, linkOf, markUiSettled } from "../lib/push";
 import { installGlobalErrorHandler } from "../lib/telemetry";
 
@@ -95,6 +96,8 @@ function AppShell() {
   const [splashDone, setSplashDone] = useState(false);
   // Kullanım turu ATT kararından sonra başlar; ikisi aynı anda ekrana gelmesin.
   const [trackingSettled, setTrackingSettled] = useState(false);
+  // Bildirim onay ekranı takip izninden sonra, tanıtım turundan önce gelir: üçü aynı anda ekrana çıkmaz.
+  const [pushOptInSettled, setPushOptInSettled] = useState(false);
   const { isDark, isReady } = useTheme();
 
   // Custom fontlar runtime'da yüklenir (prebuild gerekmez). Türkçe tam destekli.
@@ -193,7 +196,7 @@ function AppShell() {
   return (
     <>
       {appReady && (
-        <TourProvider gateOpen={splashDone && hasAcceptedDisclaimer === true && trackingSettled}>
+        <TourProvider gateOpen={splashDone && hasAcceptedDisclaimer === true && trackingSettled && pushOptInSettled}>
           <AppShellSidebar>
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
@@ -222,6 +225,10 @@ function AppShell() {
           {/* Sürüm kapısı: açılış bittikten sonra bakar; zorunluysa her şeyin üstünde kalır. */}
           <UpdateGate active={splashDone} />
           <PendingPromoConfirm />
+          <PushOptInSheet
+            ready={splashDone && hasAcceptedDisclaimer === true && trackingSettled}
+            onSettled={() => setPushOptInSettled(true)}
+          />
         </TourProvider>
       )}
       <StatusBar style={splashDone ? (isDark ? "light" : "dark") : "dark"} />

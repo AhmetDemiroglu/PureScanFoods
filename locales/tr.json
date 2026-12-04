@@ -1147,8 +1147,7 @@
         "privacy": "Gizlilik Politikası",
         "footnote": "Devam ederek Kullanım Koşulları'nı ve Gizlilik Politikası'nı kabul etmiş olursun.",
         "accept": "Okudum, anladım ve kabul ediyorum.",
-        "cta": "Kabul Et ve Başla",
-        "marketing": "Kampanya ve duyuru bildirimleri almak istiyorum. Bu izni dilediğim zaman Ayarlar'dan kapatabilirim."
+        "cta": "Kabul Et ve Başla"
     },
     "header": {
         "plan": {
@@ -1369,5 +1368,11 @@
         "softBody": "Yeni özellikler ve düzeltmeler seni bekliyor. İstersen şimdi güncelle.",
         "cta": "Güncelle",
         "later": "Sonra"
+    },
+    "pushOptIn": {
+        "title": "Kampanya ve yeniliklerden haberdar ol",
+        "body": "İndirim, kampanya ve yeni özellik duyurularını bildirim olarak gönderelim. Bu izni dilediğin zaman Ayarlar'dan kapatabilirsin.",
+        "cta": "Bildirimleri aç",
+        "later": "Şimdi değil"
     }
 }

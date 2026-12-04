@@ -26,7 +26,7 @@ import { db } from "../lib/firebase";
 import { deleteUser } from "firebase/auth";
 import { DEFAULT_LIMITS, parseLimits, setLimits, type Limits } from "../lib/limits";
 import { deleteMyTelemetry, dropPushRegistration, syncInstall } from "../lib/telemetry";
-import { askPushPermission, currentPushState, getMarketingConsent, whenUiSettled } from "../lib/push";
+import { currentPushState, getMarketingConsent, loadOptInState, whenUiSettled } from "../lib/push";
 
 interface AuthContextType {
     user: User | null;
@@ -676,11 +676,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const isFirebaseVip = userProfile?.subscriptionStatus === "premium";
     const finalIsPremium = isRevenueCatPremium || isFirebaseVip;
 
-    // Kurulum kaydı ve bildirim: oturum hazır olunca günde bir kez (lib/telemetry.ts kendi içinde tekilleştirir).
-    // Giriş yapmış kullanıcıya bildirim izni burada sorulur (girişten sonra); misafire ikinci taramadan sonra
-    // (app/product-result.tsx). İlk açılışta izin penceresi çıkmaz.
+    // Kurulum kaydı: oturum hazır olunca günde bir kez (lib/telemetry.ts kendi içinde tekilleştirir).
+    // Burada bildirim izni SORULMAZ, yalnız mevcut durum okunur. İzin yalnız kullanıcı düğmeye basınca istenir:
+    // bildirim onay ekranı (components/ui/PushOptInSheet.tsx) ya da Ayarlar'daki anahtar.
     const authUid = user?.uid;
-    const authAnonymous = user?.isAnonymous;
     useEffect(() => {
         if (!authUid || loading || !deviceId) return;
         let cancelled = false;
@@ -689,14 +688,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             await whenUiSettled();
             await new Promise((resolve) => setTimeout(resolve, 1500));
             if (cancelled) return;
-            const state = authAnonymous ? await currentPushState() : await askPushPermission();
+            const state = await currentPushState();
             if (cancelled) return;
-            await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied, marketing: await getMarketingConsent() });
+            await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied, marketing: await getMarketingConsent(), optIn: await loadOptInState() });
         })();
         return () => {
             cancelled = true;
         };
-    }, [authUid, authAnonymous, loading, deviceId, finalIsPremium]);
+    }, [authUid, loading, deviceId, finalIsPremium]);
 
     const value = {
         user,

@@ -174,6 +174,11 @@ test("kurulum: geçerli veri okunur, bozuk alan boş kalır, kimliksiz veri redd
     assert.equal(ok.deviceHash.length, 64);
     assert.equal(ok.pushToken, "ExponentPushToken[abcdefghijklmnop]");
     assert.equal(ok.marketing, false);
+    assert.equal(ok.pushOptIn, "");
+    const asked = parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", pushOptIn: "declined", pushOptInAsks: 2 });
+    assert.equal(asked.pushOptIn, "declined");
+    assert.equal(asked.pushOptInAsks, 2);
+    assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", pushOptIn: "evet" }).pushOptIn, "");
     assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", marketing: true }).marketing, true);
     assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", marketing: "evet" }).marketing, false);
     assert.equal(parseInstall({ installId: "kisa", platform: "ios" }), null);
