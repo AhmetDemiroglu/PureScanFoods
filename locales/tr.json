@@ -1147,7 +1147,8 @@
         "privacy": "Gizlilik Politikası",
         "footnote": "Devam ederek Kullanım Koşulları'nı ve Gizlilik Politikası'nı kabul etmiş olursun.",
         "accept": "Okudum, anladım ve kabul ediyorum.",
-        "cta": "Kabul Et ve Başla"
+        "cta": "Kabul Et ve Başla",
+        "marketing": "Kampanya ve duyuru bildirimleri almak istiyorum. Bu izni dilediğim zaman Ayarlar'dan kapatabilirim."
     },
     "header": {
         "plan": {

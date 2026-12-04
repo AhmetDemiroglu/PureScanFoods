@@ -1147,7 +1147,8 @@
         "privacy": "Privacy Policy",
         "footnote": "By continuing you accept the Terms of Use and the Privacy Policy.",
         "accept": "I have read, understood and accept.",
-        "cta": "Accept and Start"
+        "cta": "Accept and Start",
+        "marketing": "I want to receive offers and announcements. I can turn this off at any time in Settings."
     },
     "header": {
         "plan": {

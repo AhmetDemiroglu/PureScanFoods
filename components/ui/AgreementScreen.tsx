@@ -12,6 +12,7 @@ import { Text } from "./AppText";
 import BrandLogo from "../brand/BrandLogo";
 import { useTheme } from "../../context/ThemeContext";
 import * as haptics from "../../lib/haptics";
+import { setMarketingConsent } from "../../lib/push";
 
 const TERMS_URL = "https://purescan-foods.septimuslab.com/terms/";
 const PRIVACY_URL = "https://purescan-foods.septimuslab.com/privacy-policy/";
@@ -37,6 +38,9 @@ export function AgreementScreen({ visible, onAccept }: Props) {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Kampanya ve duyuru bildirimi onayı: metni ekranda görünür, varsayılan açık, kullanıcı kabul etmeden önce
+  // kapatabilir. Sonradan Ayarlar'dan değiştirilir. Sistem bildirim izni burada İSTENMEZ.
+  const [marketing, setMarketing] = useState(true);
 
   const toggle = () => {
     haptics.selection();
@@ -48,6 +52,7 @@ export function AgreementScreen({ visible, onAccept }: Props) {
     setBusy(true);
     haptics.success();
     try {
+      await setMarketingConsent(marketing);
       await onAccept();
     } finally {
       setBusy(false);
@@ -130,6 +135,22 @@ export function AgreementScreen({ visible, onAccept }: Props) {
 
           {/* Onay: sabit */}
           <View style={styles.footer}>
+            <Pressable
+              onPress={() => {
+                haptics.selection();
+                setMarketing((m) => !m);
+              }}
+              style={styles.checkRow}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: marketing }}
+              hitSlop={6}
+            >
+              <View style={[styles.checkbox, marketing && styles.checkboxOn]}>
+                {marketing ? <Ionicons name="checkmark" size={16} color="#FFF" /> : null}
+              </View>
+              <Text style={styles.checkText}>{t("agreement.marketing")}</Text>
+            </Pressable>
+
             <Pressable
               onPress={toggle}
               style={styles.checkRow}

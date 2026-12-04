@@ -1147,7 +1147,8 @@
         "privacy": "Política de privacidad",
         "footnote": "Al continuar aceptas los Términos de uso y la Política de privacidad.",
         "accept": "He leído, entiendo y acepto.",
-        "cta": "Aceptar y empezar"
+        "cta": "Aceptar y empezar",
+        "marketing": "Quiero recibir ofertas y novedades. Puedo desactivarlo cuando quiera en Ajustes."
     },
     "header": {
         "plan": {
