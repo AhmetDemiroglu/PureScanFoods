@@ -102,6 +102,10 @@ test("push: token biçimi, dil seçimi, bağlantı ve kitle", () => {
     assert.equal(matchesAudience(install, { plan: "premium" }), false);
     assert.equal(matchesAudience(install, { plan: "free", lang: "tr" }), true);
     assert.equal(matchesAudience(install, { uid: "u2" }), false);
+    // Tanıtım bildirimi: yalnız uygulama içinde onay veren kurulumlar.
+    assert.equal(matchesAudience(install, { marketingOnly: true }), false);
+    assert.equal(matchesAudience({ ...install, marketing: true }, { marketingOnly: true }), true);
+    assert.equal(matchesAudience({ ...install, marketing: "true" }, { marketingOnly: true }), false);
     const msgs = buildMessages([{ installId: "i1", token: "ExponentPushToken[abcdefghijklmnop]", lang: "tr", platform: "ios" }],
         { title: { tr: "Başlık", en: "Title" }, body: { en: "Body" }, link: "/x" });
     assert.equal(msgs[0].title, "Başlık");
@@ -169,6 +173,9 @@ test("kurulum: geçerli veri okunur, bozuk alan boş kalır, kimliksiz veri redd
     assert.equal(ok.build, "23");
     assert.equal(ok.deviceHash.length, 64);
     assert.equal(ok.pushToken, "ExponentPushToken[abcdefghijklmnop]");
+    assert.equal(ok.marketing, false);
+    assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", marketing: true }).marketing, true);
+    assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "ios", marketing: "evet" }).marketing, false);
     assert.equal(parseInstall({ installId: "kisa", platform: "ios" }), null);
     assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "web" }), null);
     assert.equal(parseInstall({ installId: "0b9f6c1e-1111-4222-8333-444455556666", platform: "android", appVersion: "<script>" }).appVersion, "");

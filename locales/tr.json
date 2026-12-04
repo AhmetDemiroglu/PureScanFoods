@@ -868,7 +868,12 @@
         "theme": "Tema",
         "theme_light": "Açık",
         "theme_dark": "Koyu",
-        "language": "Dil"
+        "language": "Dil",
+        "marketing_push_title": "Kampanya ve duyuru bildirimleri",
+        "marketing_push_subtitle": "İndirim, kampanya ve yenilik haberleri. İstediğin zaman kapatabilirsin.",
+        "push_denied_title": "Bildirimler kapalı",
+        "push_denied_body": "Bildirim almak için telefonunun ayarlarından PureScan Foods bildirimlerini açman gerekiyor.",
+        "push_open_settings": "Ayarları aç"
     },
     "premium": {
         "compare_title": "Premium Avantajları",

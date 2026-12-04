@@ -19,6 +19,8 @@ export interface PushAudience {
     uid?: string;
     /** Yalnız bu sürümdekiler; boşsa hepsi. */
     appVersion?: string;
+    /** true: yalnız kampanya ve duyuru bildirimine uygulama içinde onay verenler. Tanıtım gönderiminde zorunludur. */
+    marketingOnly?: boolean;
 }
 
 export interface PushContent {
@@ -67,6 +69,7 @@ export function matchesAudience(install: Record<string, unknown>, a: PushAudienc
     if (a.appVersion && install.appVersion !== a.appVersion) return false;
     if (a.plan === "premium" && install.premium !== true) return false;
     if (a.plan === "free" && install.premium === true) return false;
+    if (a.marketingOnly && install.marketing !== true) return false;
     return true;
 }
 

@@ -26,7 +26,7 @@ import { db } from "../lib/firebase";
 import { deleteUser } from "firebase/auth";
 import { DEFAULT_LIMITS, parseLimits, setLimits, type Limits } from "../lib/limits";
 import { deleteMyTelemetry, dropPushRegistration, syncInstall } from "../lib/telemetry";
-import { askPushPermission, currentPushState, whenUiSettled } from "../lib/push";
+import { askPushPermission, currentPushState, getMarketingConsent, whenUiSettled } from "../lib/push";
 
 interface AuthContextType {
     user: User | null;
@@ -691,7 +691,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             if (cancelled) return;
             const state = authAnonymous ? await currentPushState() : await askPushPermission();
             if (cancelled) return;
-            await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied });
+            await syncInstall({ deviceId, premium: finalIsPremium, pushToken: state.token, pushOff: state.denied, marketing: await getMarketingConsent() });
         })();
         return () => {
             cancelled = true;

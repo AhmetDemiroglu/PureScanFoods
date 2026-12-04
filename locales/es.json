@@ -868,7 +868,12 @@
         "theme": "Tema",
         "theme_light": "Claro",
         "theme_dark": "Oscuro",
-        "language": "Idioma"
+        "language": "Idioma",
+        "marketing_push_title": "Ofertas y novedades",
+        "marketing_push_subtitle": "Descuentos, campañas y novedades. Puedes desactivarlo cuando quieras.",
+        "push_denied_title": "Notificaciones desactivadas",
+        "push_denied_body": "Para recibir notificaciones, activa las notificaciones de PureScan Foods en los ajustes de tu teléfono.",
+        "push_open_settings": "Abrir ajustes"
     },
     "premium": {
         "compare_title": "Beneficios Premium",

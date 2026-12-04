@@ -8,6 +8,16 @@ import { Platform } from "react-native";
 
 const ASKED_KEY = "@purescan_push_asked";
 const SCAN_COUNT_KEY = "@purescan_push_scan_count";
+const MARKETING_KEY = "@purescan_push_marketing";
+
+/** Kampanya ve duyuru bildirimi onayı. Varsayılan KAPALI: kullanıcı Ayarlar'dan açıkça açar (App Store kuralı 4.5.4).
+ * Sistem bildirim izni bundan ayrıdır; hesap ve hizmet bildirimleri bu onaya bağlı değildir. */
+export async function getMarketingConsent(): Promise<boolean> {
+    return (await AsyncStorage.getItem(MARKETING_KEY).catch(() => null)) === "1";
+}
+export async function setMarketingConsent(value: boolean): Promise<void> {
+    await AsyncStorage.setItem(MARKETING_KEY, value ? "1" : "0").catch(() => {});
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PushState = { token: string | null; denied: boolean };

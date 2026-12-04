@@ -2,12 +2,17 @@
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
-  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <uses-permission android:name="com.android.vending.BILLING"/>
+  <!--
+    Uygulamanın kullanmadığı izinler. Kütüphanelerin kendi manifestleri bunları geri ekleyebildiği için yalnız silmek
+    yetmez: tools:node="remove" birleştirilmiş manifestten de çıkarır. Uygulama ses kaydetmez, başka uygulamaların
+    üstüne çizmez, galeriyi sistem seçicisiyle açar (depolama izni gerekmez).
+  -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
   <!--
     Dikey kilit (screenOrientation="portrait") yüzünden Android android.hardware.screen.portrait özelliğini
     zorunlu sayıyor, Play Console tablet/Chromebook/XR için kullanılabilirlik uyarısı veriyor. İsteğe bağlı işaretlenir.

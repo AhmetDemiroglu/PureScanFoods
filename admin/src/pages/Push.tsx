@@ -23,13 +23,15 @@ export default function Push() {
     const [plan, setPlan] = useState("all");
     const [audLang, setAudLang] = useState("");
     const [count, setCount] = useState<number | null>(null);
+    // Tür: tanıtım bildirimi yalnız uygulamada onay verenlere gider. Varsayılan tanıtım (güvenli taraf).
+    const [kind, setKind] = useState<"marketing" | "service">("marketing");
 
     const audience = { platform, plan, lang: audLang || undefined };
-    const payload = { title, body, link: link.trim(), audience };
+    const payload = { title, body, link: link.trim(), audience, kind };
     const filled = LANGS.filter((l) => title[l.id].trim() && body[l.id].trim());
 
     const preview = async () => {
-        const res = await run("preview", () => api<{ count: number }>("push.preview", { audience }));
+        const res = await run("preview", () => api<{ count: number }>("push.preview", { audience, kind }));
         if (res) setCount(res.count);
     };
     const sendTest = async () => {
@@ -37,7 +39,7 @@ export default function Push() {
         if (res) { await confirm({ title: "Deneme gönderildi", body: `Kendi ${fmtInt(res.targeted)} cihazınıza gönderildi: ${fmtInt(res.accepted)} kabul edildi, ${fmtInt(res.failed)} başarısız.`, confirm: "Tamam" }); void history.reload(); }
     };
     const sendAll = async () => {
-        const p = await run("preview", () => api<{ count: number }>("push.preview", { audience }));
+        const p = await run("preview", () => api<{ count: number }>("push.preview", { audience, kind }));
         if (!p) return;
         setCount(p.count);
         if (!(await confirm({ title: "Bildirim gönderilsin mi?", body: <>Bu bildirim <b>{fmtInt(p.count)}</b> cihaza gönderilecek. Gönderim geri alınamaz. Önce deneme gönderimiyle kendi cihazınızda denetleyin.</>, confirm: `${fmtInt(p.count)} cihaza gönder`, danger: true }))) return;
@@ -48,7 +50,7 @@ export default function Push() {
     const columns: Array<Column<any>> = [
         { key: "at", title: "Zaman", width: "150px", render: (r) => fmtDateTime(r.createdAt) },
         { key: "title", title: "Bildirim", render: (r) => <div className="min-w-0"><p className="truncate font-semibold">{r.title?.tr || r.title?.en || Object.values<string>(r.title || {})[0]}</p><p className="truncate text-xs text-faint">{r.body?.tr || r.body?.en || Object.values<string>(r.body || {})[0]}</p></div> },
-        { key: "kind", title: "Tür", render: (r) => (r.test ? <Badge>Deneme</Badge> : <Badge tone="primary">Toplu</Badge>) },
+        { key: "kind", title: "Tür", render: (r) => (r.test ? <Badge>Deneme</Badge> : r.kind === "service" ? <Badge tone="info">Hizmet</Badge> : <Badge tone="primary">Kampanya</Badge>) },
         { key: "target", title: "Hedef", align: "right", sort: (r) => r.targeted || 0, render: (r) => fmtInt(r.targeted) },
         { key: "ok", title: "Kabul", align: "right", render: (r) => fmtInt(r.accepted) },
         { key: "del", title: "Teslim", align: "right", wide: true, render: (r) => (r.receiptsPending ? <span className="text-faint">Bekliyor</span> : typeof r.delivered === "number" ? fmtInt(r.delivered) : "-") },
@@ -64,7 +66,7 @@ export default function Push() {
                         <Stat label="Bildirim alabilen cihaz" value={fmtInt(stats.data.tokens)} sub={`${fmtInt(stats.data.installs)} kurulumdan`} tone="primary" />
                         <Stat label="iOS" value={fmtInt(stats.data.platform.ios || 0)} />
                         <Stat label="Android" value={fmtInt(stats.data.platform.android || 0)} />
-                        <Stat label="Premium" value={fmtInt(stats.data.premium)} />
+                        <Stat label="Tanıtım onayı veren" value={fmtInt(stats.data.marketing || 0)} sub="Kampanya bildirimi alabilir" />
                     </div>
                 </>
             )}
@@ -76,6 +78,12 @@ export default function Push() {
                         <Field label="Başlık" hint={`${title[lang].length} / 80`}><Input value={title[lang]} maxLength={80} onChange={(e) => setTitle({ ...title, [lang]: e.target.value })} /></Field>
                         <Field label="Metin" hint={`${body[lang].length} / 240`}><Textarea value={body[lang]} maxLength={240} onChange={(e) => setBody({ ...body, [lang]: e.target.value })} /></Field>
                         <Field label="Açılacak ekran" hint='Boşsa uygulama ana ekranda açılır. Örnek: "/(tabs)/history"'><Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="/(tabs)/history" className="font-mono text-[13px]" /></Field>
+                        <Field label="Bildirim türü" hint={kind === "marketing" ? "Kampanya, indirim, duyuru. Yalnız uygulamada \"Kampanya ve duyuru bildirimleri\" anahtarını açanlara gider." : "Hesap, abonelik, güvenlik gibi kullanıcının kendi işiyle ilgili bildirim. Bildirim izni olan herkese gider. Tanıtım içeriği bu türle gönderilmez."}>
+                            <Select value={kind} onChange={(e) => { setKind(e.target.value as "marketing" | "service"); setCount(null); }}>
+                                <option value="marketing">Kampanya ve duyuru</option>
+                                <option value="service">Hizmet bildirimi</option>
+                            </Select>
+                        </Field>
                         <div className="grid grid-cols-3 gap-3">
                             <Field label="Platform"><Select value={platform} onChange={(e) => { setPlatform(e.target.value); setCount(null); }}><option value="all">Hepsi</option><option value="ios">iOS</option><option value="android">Android</option></Select></Field>
                             <Field label="Plan"><Select value={plan} onChange={(e) => { setPlan(e.target.value); setCount(null); }}><option value="all">Hepsi</option><option value="free">Ücretsiz</option><option value="premium">Premium</option></Select></Field>

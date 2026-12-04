@@ -655,8 +655,8 @@ export const handlers: Record<string, Handler> = {
 
     /* ───── Push ───── */
     "push.stats": async ({ db }) => {
-        const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion").get();
-        const out = { installs: snap.size, tokens: 0, platform: {} as Record<string, number>, lang: {} as Record<string, number>, premium: 0, version: {} as Record<string, number> };
+        const snap = await db.collection("installs").select("pushToken", "platform", "lang", "premium", "appVersion", "marketing").get();
+        const out = { installs: snap.size, tokens: 0, marketing: 0, platform: {} as Record<string, number>, lang: {} as Record<string, number>, premium: 0, version: {} as Record<string, number> };
         for (const d of snap.docs) {
             if (!d.get("pushToken")) continue;
             out.tokens++;
@@ -665,11 +665,14 @@ export const handlers: Record<string, Handler> = {
             add(out.lang, String(d.get("lang") || ""));
             add(out.version, String(d.get("appVersion") || ""));
             if (d.get("premium") === true) out.premium++;
+            if (d.get("marketing") === true) out.marketing++;
         }
         return out;
     },
     "push.preview": async ({ db }, p) => {
-        const targets = await resolveTargets(db, cleanAudience(p.audience));
+        const audience = cleanAudience(p.audience);
+        if (p.kind !== "service") audience.marketingOnly = true;
+        const targets = await resolveTargets(db, audience);
         return { count: targets.length };
     },
     "push.send": async ({ db, actor }, p) => {
@@ -677,19 +680,23 @@ export const handlers: Record<string, Handler> = {
         const body = cleanLocalized(p.body, 240);
         if (Object.keys(title).length === 0 || Object.keys(body).length === 0) bad("Başlık ve metin en az bir dilde girilmeli");
         const audience = cleanAudience(p.audience);
-        // Deneme gönderimi: yalnız gönderen yöneticinin kendi cihazları.
+        // Tür: "marketing" (kampanya, duyuru) yalnız uygulama içinde onay verenlere gider. "service" (hesap, abonelik,
+        // güvenlik gibi kullanıcının işiyle ilgili bildirim) bildirim izni olan herkese gider. Belirtilmezse tanıtım sayılır.
+        const kind = p.kind === "service" ? "service" : "marketing";
+        // Deneme gönderimi: yalnız gönderen yöneticinin kendi cihazları (onay süzgeci uygulanmaz).
         if (p.test === true) audience.uid = actor.uid;
+        else if (kind === "marketing") audience.marketingOnly = true;
         const link = cleanLink(p.link);
         const targets = await resolveTargets(db, audience);
         if (targets.length === 0) throw new HttpsError("failed-precondition", "Bu kitlede bildirim alabilecek cihaz yok.");
         const summary = await sendToTargets(db, targets, { title, body, link });
         const ref = await db.collection("push_sends").add({
-            title, body, link, audience, test: p.test === true,
+            title, body, link, audience, kind, test: p.test === true,
             targeted: summary.targeted, accepted: summary.accepted, failed: summary.failed, removed: summary.removed,
             errors: summary.errors, receiptIds: summary.receiptIds.slice(0, 20000), receiptsPending: summary.receiptIds.length > 0,
             sentBy: actor.uid, day: istanbulDay(), createdAt: FieldValue.serverTimestamp(),
         });
-        await audit(db, actor, "push.send", ref.path, { test: p.test === true, audience, targeted: summary.targeted, accepted: summary.accepted });
+        await audit(db, actor, "push.send", ref.path, { test: p.test === true, kind, audience, targeted: summary.targeted, accepted: summary.accepted });
         return { id: ref.id, targeted: summary.targeted, accepted: summary.accepted, failed: summary.failed, removed: summary.removed, errors: summary.errors };
     },
     "push.history": async ({ db }, p) => {

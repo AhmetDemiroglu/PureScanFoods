@@ -27,6 +27,8 @@ export interface InstallInput {
     pushToken: string | null;
     /** true: kullanıcı bildirim iznini reddetmiş ya da çıkış yapmış; token silinir. */
     pushOff: boolean;
+    /** Kampanya ve duyuru bildirimi onayı. Göndermeyen eski sürümlerde false sayılır. */
+    marketing: boolean;
 }
 
 /** İstemci verisini savunmacı okur; kurulum kimliği geçersizse null. Saf fonksiyon. */
@@ -48,6 +50,7 @@ export function parseInstall(data: Record<string, unknown>): InstallInput | null
         premium: data.premium === true,
         pushToken: isExpoToken(data.pushToken) ? data.pushToken : null,
         pushOff: data.pushOff === true,
+        marketing: data.marketing === true,
     };
 }
 
@@ -71,6 +74,8 @@ export async function registerInstall(db: Firestore, uid: string, anonymous: boo
             region: input.region,
             model: input.model,
             premium: input.premium,
+            // Tanıtım bildirimi yalnız bu alan true olan kurulumlara gider (App Store kuralı 4.5.4).
+            marketing: input.marketing,
             lastSeenAt: FieldValue.serverTimestamp(),
             lastSeenDay: day,
         };

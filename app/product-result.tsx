@@ -30,7 +30,7 @@ import { buildDecision, factsOf, legacyFields, applyNutritionTable, ENGINE_VERSI
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
-import { askPushPermission, shouldAskAfterScan } from "../lib/push";
+import { askPushPermission, getMarketingConsent, shouldAskAfterScan } from "../lib/push";
 import { reportError, syncInstall } from "../lib/telemetry";
 import { withPickerRetry } from "../lib/pickerRetry";
 import { readNutritionTable, type TablePhoto } from "../lib/nutritionTableReader";
@@ -387,7 +387,7 @@ export default function ProductResultScreen() {
                 if (user.isAnonymous && (await shouldAskAfterScan())) {
                     setTimeout(async () => {
                         const state = await askPushPermission();
-                        await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied });
+                        await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: await getMarketingConsent() });
                     }, 2500);
                 }
             } catch (error) {

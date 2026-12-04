@@ -1,5 +1,5 @@
-﻿import React, { useState, useMemo } from "react";
-import { View, StyleSheet, ScrollView, Pressable, StatusBar, Linking, LayoutAnimation, Platform, UIManager, TextInput, ActivityIndicator, TouchableOpacity, Alert, Image } from "react-native";
+﻿import React, { useState, useMemo, useEffect } from "react";
+import { View, StyleSheet, ScrollView, Pressable, StatusBar, Linking, LayoutAnimation, Platform, UIManager, TextInput, ActivityIndicator, TouchableOpacity, Alert, Image, Switch } from "react-native";
 import { Text } from "../../components/ui/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,8 @@ import { AppColors } from "../../constants/colors";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useUser } from "../../context/UserContext";
+import { askPushPermission, currentPushState, getMarketingConsent, setMarketingConsent } from "../../lib/push";
+import { syncInstall } from "../../lib/telemetry";
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -49,7 +51,8 @@ type SettingsStyles = ReturnType<typeof createStyles>;
 
 /**
  * Gruplu listenin tek satırı. Tek vurgu rengi (turuncu); silme satırları kırmızı.
- * trailing: chevron (alt ekran/onay), external (dış bağlantı), refresh, expand (açılır panel).
+ * trailing: chevron (alt ekran/onay), external (dış bağlantı), refresh, expand (açılır panel),
+ * toggle (aç/kapat anahtarı; durum `value` ile verilir, satıra ya da anahtara dokununca onPress çalışır).
  */
 function MenuRow({
   styles,
@@ -61,6 +64,7 @@ function MenuRow({
   onPress,
   trailing = "chevron",
   expanded,
+  value,
   tone = "default",
 }: {
   styles: SettingsStyles;
@@ -70,8 +74,9 @@ function MenuRow({
   title: string;
   subtitle?: string;
   onPress: () => void | Promise<void>;
-  trailing?: "chevron" | "external" | "refresh" | "expand";
+  trailing?: "chevron" | "external" | "refresh" | "expand" | "toggle";
   expanded?: boolean;
+  value?: boolean;
   tone?: "default" | "caution" | "danger";
 }) {
   const destructive = tone !== "default";
@@ -92,8 +97,8 @@ function MenuRow({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      accessibilityRole="button"
-      accessibilityState={trailing === "expand" ? { expanded: !!expanded } : undefined}
+      accessibilityRole={trailing === "toggle" ? "switch" : "button"}
+      accessibilityState={trailing === "expand" ? { expanded: !!expanded } : trailing === "toggle" ? { checked: !!value } : undefined}
     >
       <View style={[styles.rowIcon, { backgroundColor: iconBg }]}>
         <Ionicons name={icon} size={17} color={tint} />
@@ -108,7 +113,17 @@ function MenuRow({
           </Text>
         ) : null}
       </View>
-      <Ionicons name={trailingIcon} size={trailing === "external" || trailing === "refresh" ? 17 : 18} color={colors.gray[400]} />
+      {trailing === "toggle" ? (
+        <Switch
+          value={!!value}
+          onValueChange={() => onPress()}
+          trackColor={{ false: colors.gray[300], true: colors.primary }}
+          thumbColor="#FFFFFF"
+          ios_backgroundColor={colors.gray[300]}
+        />
+      ) : (
+        <Ionicons name={trailingIcon} size={trailing === "external" || trailing === "refresh" ? 17 : 18} color={colors.gray[400]} />
+      )}
     </Pressable>
   );
 }
@@ -118,7 +133,35 @@ export default function SettingsScreen() {
   const { colors, isDark, toggleTheme } = useTheme();
   const activeLang = currentLanguage(i18n.language);
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const { user, userProfile, isPremium, usageStats, logout, deleteUserData, deleteAccount } = useAuth();
+  const { user, userProfile, isPremium, usageStats, logout, deleteUserData, deleteAccount, deviceId } = useAuth();
+  // Kampanya ve duyuru bildirimi onayı: varsayılan kapalı, kullanıcı buradan açar ve kapatır.
+  const [marketingPush, setMarketingPush] = useState(false);
+  useEffect(() => {
+    getMarketingConsent().then(setMarketingPush).catch(() => {});
+  }, []);
+  const toggleMarketingPush = async () => {
+    const next = !marketingPush;
+    haptics.selection();
+    if (next) {
+      // Onay açılırken sistem bildirim izni de gerekir. Sistem izni kapalıysa onay açılmaz, kullanıcı ayarlara yönlendirilir.
+      const state = await askPushPermission();
+      if (!state.token && state.denied) {
+        Alert.alert(t("settings.push_denied_title"), t("settings.push_denied_body"), [
+          { text: t("common.cancel", { defaultValue: "Vazgeç" }), style: "cancel" },
+          { text: t("settings.push_open_settings"), onPress: () => { Linking.openSettings().catch(() => {}); } },
+        ]);
+        return;
+      }
+      setMarketingPush(true);
+      await setMarketingConsent(true);
+      await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: true });
+      return;
+    }
+    setMarketingPush(false);
+    await setMarketingConsent(false);
+    const state = await currentPushState();
+    await syncInstall({ deviceId, premium: isPremium, pushToken: state.token, pushOff: state.denied, marketing: false });
+  };
   const { familyMembers } = useUser();
   const router = useRouter();
   // Alt bar içeriğin üstünde yüzer: son kart barın altında kalmasın.
@@ -475,6 +518,18 @@ export default function SettingsScreen() {
               subtitle={t("rewards.settingsSubtitle")}
               trailing="chevron"
               onPress={() => setShowRewardsSheet(true)}
+            />
+            <View style={styles.separator} />
+            <MenuRow
+              styles={styles}
+              colors={colors}
+              isDark={isDark}
+              icon="notifications-outline"
+              title={t("settings.marketing_push_title")}
+              subtitle={t("settings.marketing_push_subtitle")}
+              trailing="toggle"
+              value={marketingPush}
+              onPress={toggleMarketingPush}
             />
             <View style={styles.separator} />
             <MenuRow
