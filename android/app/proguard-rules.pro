@@ -12,3 +12,9 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# Expo modülleri optimize edilmez (küçültme ve karartma açık kalır). Expo seçenek nesnelerini (Record) Kotlin
+# yansımasıyla okur; R8 optimizasyonu Expo kodunu değiştirince RecordTypeConverter'da property.javaField null
+# döner ve uygulama açılışta çöker ("ExpoSplashScreen.setOptions has been rejected", NullPointerException).
+# Bu kural yokken optimize derleme emülatörde açılışta çöktü, kuralla açıldı (2026-12-04). Silmeyin.
+-keep,allowshrinking,allowobfuscation class expo.modules.** { *; }
