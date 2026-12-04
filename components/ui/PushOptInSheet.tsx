@@ -88,12 +88,14 @@ export default function PushOptInSheet({ ready, onSettled }: Props) {
     };
   }, [ready, hasUser, settle]);
 
-  const finish = async (status: OptInStatus, token: string | null, denied: boolean) => {
+  const finish = async (status: OptInStatus, token: string | null, denied: boolean, settleNow = true) => {
     answered.current = true;
     const next = nextOptInState(prev.current, status, Date.now());
     await saveOptInState(next);
     await setMarketingConsent(status === "accepted");
     setOpen(false);
+    // Düğmeyle kapanışta sayfanın onClose'u çağrılmaz: tanıtım turu buradan serbest bırakılır.
+    if (settleNow) settle();
     await syncInstall({ deviceId, premium: isPremium, pushToken: token, pushOff: denied, marketing: status === "accepted", optIn: next });
   };
 
@@ -109,11 +111,11 @@ export default function PushOptInSheet({ ready, onSettled }: Props) {
         return;
       }
       // Sistem izni reddedildi ya da daha önce kapatılmış: telefon ayarlarına yönlendirilir.
-      await finish("denied", null, true);
+      await finish("denied", null, true, false);
       Alert.alert(t("settings.push_denied_title"), t("settings.push_denied_body"), [
-        { text: t("pushOptIn.later"), style: "cancel" },
-        { text: t("settings.push_open_settings"), onPress: () => { Linking.openSettings().catch(() => {}); } },
-      ]);
+        { text: t("pushOptIn.later"), style: "cancel", onPress: settle },
+        { text: t("settings.push_open_settings"), onPress: () => { settle(); Linking.openSettings().catch(() => {}); } },
+      ], { cancelable: true, onDismiss: settle });
     } finally {
       setBusy(false);
     }
