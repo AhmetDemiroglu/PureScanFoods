@@ -5,7 +5,10 @@
  *  - Büyük ödüller mağaza kuponu (1 ay ücretsiz abonelik): bedava hak değil, abone adayı üretir.
  *  - Premium havuzu (Ahmet 2026-12-01): sık ödül +1 AI görsel hakkı (bekleyen bonus tavanlı, birikmez),
  *    boş dilim ve çok seyrek arkadaşa hediye kuponu. Her hafta hediye kuponu vermek reddedildi.
- * Havuz ve ağırlıklar config/wheel belgesinden okunur: Ahmet konsoldan oynar, kod değişmez.
+ *  - Güncelleme (Ahmet 2026-12-07): tarama dilimi +1 ile +10 arası kademeli, çarkta boş çıkmaz.
+ *    Uygun olmayan dilim (tavan dolu, boost aktif, kupon kullanılmış) artık boşa değil, havuzun en küçük
+ *    ödüllü dilimine (teselli) döner. Boş, yalnız havuza bilerek "boş dilim" konursa çıkar.
+ * Havuz ve ağırlıklar config/wheel belgesinden okunur: Ahmet panelden oynar, kod değişmez.
  * Haftalık kilit takvim haftasına (Pazartesi, İstanbul) ve CİHAZA bağlıdır; hesap da ayrıca
  * işaretlenir ki çıkış/giriş ya da ikinci cihazla tekrar çevrilmesin. Anonim kullanıcı da çevirir.
  *
@@ -46,6 +49,20 @@ export type SpinResult =
     | { status: "ok"; stage: "spin"; reward: { id: string; type: WheelRewardType; credits?: number; scans?: number; days?: number; campaignId?: string }; expiresAt?: number }
     | { status: "error"; reason: "already_spun" | "unavailable" | "invalid" };
 
+export const SCAN_CREDITS_MAX = 10;
+export const IMAGE_CREDITS_MAX = 5;
+
+/** Teselli dilimi: uygun olmayan dilimin yerine verilen en küçük ödül. Önce en az haklı tarama dilimi,
+ * yoksa en az haklı görsel dilimi. Bekleyen hak tavanı aşılsa da verilir: tavan büyük dilimleri keser,
+ * kullanıcı tavanın üstünde haftada en çok bu küçük ödül kadar biriktirir. İkisi de yoksa null (dilim boşa döner). */
+export function consolationOf(pool: WheelReward[]): WheelReward | null {
+    for (const type of ["scan_credits", "image_credits"] as const) {
+        const best = pool.filter((r) => r.type === type).sort((a, b) => a.credits - b.credits)[0];
+        if (best) return best;
+    }
+    return null;
+}
+
 function parseReward(v: unknown): WheelReward | null {
     if (!v || typeof v !== "object") return null;
     const r = v as Record<string, unknown>;
@@ -57,7 +74,8 @@ function parseReward(v: unknown): WheelReward | null {
         typeof x === "number" && Number.isFinite(x) && x >= min && x <= max ? Math.floor(x) : def;
     const out: WheelReward = {
         id, type, weight,
-        credits: num(r.credits, 1, 5, 1),
+        // Tarama dilimi en çok +10, AI görsel dilimi en çok +5 (görsel üretimi pahalı).
+        credits: num(r.credits, 1, type === "scan_credits" ? SCAN_CREDITS_MAX : IMAGE_CREDITS_MAX, 1),
         scans: num(r.scans, 1, 50, 10),
         days: num(r.days, 1, 30, 7),
         campaignId: typeof r.campaignId === "string" && /^[A-Z0-9]{4,32}$/.test(r.campaignId) ? r.campaignId : "",
@@ -172,14 +190,18 @@ export async function handleSpinWheel(db: Firestore, input: SpinInput): Promise<
         if (r.type === "coupon" && (couponUsed.get(r.campaignId) || selfClaimed)) return false;
         return true;
     };
-    // Uygun olmayan dilim havuzdan ÇIKARILMAZ, yerinde boş dilime dönüşür: ağırlıklar ve sıra
-    // aynı kaldığı için öbür ödüllerin oranı hiç oynamaz. Kalanlara yeniden dağıtılsa tavanı dolan
-    // kullanıcıda nadir kuponun oranı %4'ten %33'e fırlar ve yazılı olasılıklar yalan olurdu
-    // ("büyük ödüller sürekli çıkmamalı", Ahmet). Hiçbir dilim uygun değilse hak yakılmaz: unavailable.
+    // Uygun olmayan dilim havuzdan ÇIKARILMAZ, yerinde teselli dilimine (en küçük ödül) dönüşür, kendi
+    // AĞIRLIĞIYLA: öbür ödüllerin oranı hiç oynamaz. Kalanlara yeniden dağıtılsa tavanı dolan kullanıcıda
+    // nadir kuponun oranı %4'ten %33'e fırlar ve yazılı olasılıklar yalan olurdu ("büyük ödüller sürekli
+    // çıkmamalı", Ahmet). Teselli dilimi yoksa eski davranış: dilim boşa döner. Hiçbir dilim uygun değilse ve
+    // teselli de yoksa hak yakılmaz: unavailable. Mobil çark dönen ödülün kimliğiyle teselli dilimine durur.
+    const consolation = consolationOf(basePool);
     const eligible = basePool.filter(isEligible);
-    if (!eligible.length) return { status: "error", reason: "unavailable" };
+    if (!eligible.length && !consolation) return { status: "error", reason: "unavailable" };
     const noneId = basePool.find((r) => r.type === "none")?.id ?? "bos";
-    const pool = basePool.map((r) => (isEligible(r) ? r : { ...r, id: noneId, type: "none" as const, campaignId: "" }));
+    const pool = basePool.map((r) =>
+        isEligible(r) ? r : consolation ? { ...consolation, weight: r.weight } : { ...r, id: noneId, type: "none" as const, campaignId: "" },
+    );
     const reward = pickWeighted(pool, typeof input.roll === "number" && input.roll >= 0 && input.roll < 1 ? input.roll : Math.random());
 
     return db.runTransaction<SpinResult>(async (tx) => {

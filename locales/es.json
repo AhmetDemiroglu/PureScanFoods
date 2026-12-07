@@ -960,7 +960,8 @@
         "greeting": "¡El giro gratis de esta semana te espera!",
         "spin": "Girar la Rueda",
         "youWon": "¡Enhorabuena, ganaste un premio!",
-        "rewardScan": "+{{credits}} escaneo extra",
+        "rewardScan": "+{{credits}} escaneos extra",
+        "rewardScanOne": "+1 escaneo extra",
         "rewardBoost": "{{days}} días sin anuncios + {{scans}} escaneos",
         "rewardCoupon": "Cupón: primer mes de Premium gratis",
         "rewardGift": "Regalo para un amigo: primer mes de Premium gratis",
@@ -983,7 +984,8 @@
         "flingHint": "Gira la rueda con el dedo y suéltala, o toca el botón.",
         "oddsNone": "Casilla vacía, sin premio",
         "segImage": "+{{credits}} Visual",
-        "rewardImage": "+{{credits}} crédito de Visual IA"
+        "rewardImage": "+{{credits}} créditos de Visual IA",
+        "rewardImageOne": "+1 crédito de Visual IA"
     },
     "rewards": {
         "title": "Mis Premios",

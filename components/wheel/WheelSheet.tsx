@@ -171,8 +171,8 @@ export default function WheelSheet({ visible, onClose }: WheelSheetProps) {
   };
 
   const rewardText = (r: { type: string; credits?: number; scans?: number; days?: number }): string => {
-    if (r.type === "scan_credits") return t("wheel.rewardScan", { credits: r.credits || 1 });
-    if (r.type === "image_credits") return t("wheel.rewardImage", { credits: r.credits || 1 });
+    if (r.type === "scan_credits") return ((r.credits || 1) === 1 ? t("wheel.rewardScanOne") : t("wheel.rewardScan", { credits: r.credits }));
+    if (r.type === "image_credits") return ((r.credits || 1) === 1 ? t("wheel.rewardImageOne") : t("wheel.rewardImage", { credits: r.credits }));
     if (r.type === "boost_week") return t("wheel.rewardBoost", { days: r.days || 7, scans: r.scans || 10 });
     if (r.type === "none") return t("wheel.rewardNone");
     return isPremium ? t("wheel.rewardGift") : t("wheel.rewardCoupon");

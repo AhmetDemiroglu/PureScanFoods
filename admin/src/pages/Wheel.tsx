@@ -23,7 +23,7 @@ function Pool({ title, hint, slices, onChange }: { title: string; hint: string; 
                         <Field label="Tür"><Select value={s.type} onChange={(e) => patch(i, { type: e.target.value })} className="!h-9">{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
                         <Field label={`Ağırlık (${total ? `%${Math.round((Number(s.weight) / total) * 100)}` : "-"})`}><Input type="number" min={1} max={1000} value={s.weight} onChange={(e) => patch(i, { weight: Number(e.target.value) })} className="!h-9" /></Field>
                         {s.type === "scan_credits" || s.type === "image_credits" ? (
-                            <Field label="Hak (1-5)"><Input type="number" min={1} max={5} value={s.credits ?? 1} onChange={(e) => patch(i, { credits: Number(e.target.value) })} className="!h-9" /></Field>
+                            <Field label={s.type === "scan_credits" ? "Hak (1-10)" : "Hak (1-5)"}><Input type="number" min={1} max={s.type === "scan_credits" ? 10 : 5} value={s.credits ?? 1} onChange={(e) => patch(i, { credits: Number(e.target.value) })} className="!h-9" /></Field>
                         ) : s.type === "boost_week" ? (
                             <div className="grid grid-cols-2 gap-2">
                                 <Field label="Tarama"><Input type="number" min={1} max={50} value={s.scans ?? 10} onChange={(e) => patch(i, { scans: Number(e.target.value) })} className="!h-9" /></Field>
@@ -79,8 +79,8 @@ export default function Wheel() {
                 <Pool title="Premium havuzu" hint="Boş bırakılırsa ücretsiz havuz kullanılır." slices={premium} onChange={setPremium} />
             </div>
             <Card className="flex flex-wrap items-end gap-3 px-5 py-4">
-                <Field label="Bekleyen tarama hakkı tavanı" hint="Tavana ulaşan kullanıcıya tarama dilimi çıkmaz." className="w-64"><Input type="number" min={1} max={20} value={bonusCap} onChange={(e) => setBonusCap(Number(e.target.value))} /></Field>
-                <Field label="Bekleyen görsel hakkı tavanı" hint="Premium havuzundaki görsel dilimi için." className="w-64"><Input type="number" min={1} max={20} value={imageCap} onChange={(e) => setImageCap(Number(e.target.value))} /></Field>
+                <Field label="Bekleyen tarama hakkı tavanı" hint="Tavana ulaşan kullanıcıya büyük tarama dilimi çıkmaz, yerine en küçük tarama dilimi verilir." className="w-64"><Input type="number" min={1} max={20} value={bonusCap} onChange={(e) => setBonusCap(Number(e.target.value))} /></Field>
+                <Field label="Bekleyen görsel hakkı tavanı" hint="Tavana ulaşan premium kullanıcıya en küçük görsel dilimi verilir." className="w-64"><Input type="number" min={1} max={20} value={imageCap} onChange={(e) => setImageCap(Number(e.target.value))} /></Field>
                 <Button variant="primary" className="ml-auto" onClick={save} loading={busy === "save"}>Kaydet</Button>
             </Card>
             <BarsChart title="Haftalık çevirme ve ödül dağılımı" note={`Son 8 hafta, toplam ${fmtInt(weeks.reduce((a, w) => a + Object.values<number>(w.rewards).reduce((x, y) => x + y, 0), 0))} çevirme`} data={chart} xKey="day" series={rewardIds.map((id) => ({ key: id, label: id }))} />

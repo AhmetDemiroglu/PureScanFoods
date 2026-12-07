@@ -97,18 +97,26 @@ test("boost ödülü: users.boost kurulur, defterde süre vardır", async () => 
     assert.equal(ledger.scans, 10);
 });
 
-test("uygunluk: bonus tavanı dolunca +1 havuzdan düşer, aktif boost boost'u düşürür", async () => {
+test("uygunluk: tavan dolu ya da boost aktifse dilim boşa değil teselliye (+1) döner, kupon oranı şişmez", async () => {
     const db = makeDb();
     db.store.set("config/wheel", CFG);
     db.store.set("users/cark1", {
         bonusScanCredits: 3,
         boost: { kind: "adfree_scans", scans: 5, expiresAt: Timestamp.fromMillis(Date.now() + 86400000) },
     });
-    // roll 0.1 scan1 bandına düşer; scan1 uygun olmadığı için dilim YERİNDE boşa döner.
-    // Kuponun oranı şişmez: kupon yalnız kendi bandında (son %4) çıkar.
+    // roll 0.1 scan1 bandına düşer; tavan dolu olduğu için dilim YERİNDE teselliye (en küçük tarama, +1) döner.
+    // Tavan aşılsa da teselli verilir. Kuponun oranı şişmez: kupon yalnız kendi bandında (son %4) çıkar.
     const res = await handleSpinWheel(db, input({ roll: 0.1 }));
-    assert.equal(res.reward.type, "none");
-    assert.equal([...db.store.keys()].filter((k) => k.startsWith("reward_ledger/")).length, 0);
+    assert.equal(res.reward.type, "scan_credits");
+    assert.equal(res.reward.credits, 1);
+    assert.equal(db.store.get("users/cark1").bonusScanCredits, 4);
+
+    // Boost bandı (0.78-0.96) boost aktifken teselliye döner.
+    db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
+    db.store.delete(`wheel_spins/${weekKey()}_ucark1`);
+    const resB = await handleSpinWheel(db, input({ roll: 0.9 }));
+    assert.equal(resB.reward.type, "scan_credits");
+    assert.equal(resB.reward.id, "scan1");
 
     db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
     db.store.delete(`wheel_spins/${weekKey()}_ucark1`);
@@ -165,7 +173,7 @@ test("parseWheelConfig savunmacı: bozuk ödül atlanır, kupon kodu şart", () 
     assert.equal(cfg.bonusCap, 3);
 });
 
-test("premium havuzu: +1 AI görsel tanımlanır, tavan dolunca dilim boşa döner, hediye oranı şişmez", async () => {
+test("premium havuzu: +1 AI görsel tanımlanır, tavan dolunca teselli (+1 görsel) verilir, bilerek konan boş dilim boş kalır", async () => {
     const PREMIUM_CFG = {
         free: CFG.free,
         premium: [
@@ -187,13 +195,13 @@ test("premium havuzu: +1 AI görsel tanımlanır, tavan dolunca dilim boşa dön
     assert.equal(ledger.type, "image_credits");
     assert.equal(ledger.credits, 1);
 
-    // Tavan (2) doldu: aynı zar artık boş döner, bakiye artmaz.
+    // Tavan (2) doldu: aynı zar teselli olarak yine en küçük görsel dilimini verir.
     db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
     db.store.delete(`wheel_spins/${weekKey()}_ucark1`);
     const res2 = await handleSpinWheel(db, input({ roll: 0.1 }));
-    assert.equal(res2.reward.type, "none");
-    assert.equal(res2.reward.id, "bos");
-    assert.equal(db.store.get("users/cark1").bonusImageCredits, 2);
+    assert.equal(res2.reward.type, "image_credits");
+    assert.equal(res2.reward.id, "gorsel1");
+    assert.equal(db.store.get("users/cark1").bonusImageCredits, 3);
 
     // Hediye yalnız kendi bandında (son %5) çıkar.
     db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
@@ -215,10 +223,10 @@ test("mağaza ödülünü başka kampanyayla almış ücretsiz kullanıcıya ça
     const db = makeDb();
     db.store.set("config/wheel", CFG);
     db.store.set("store_offer_claims/u_cark1", { uid: "cark1", campaignId: "INDIRIM2026" });
-    // roll 0.97 normalde kupon bandı (son %4): kilit yüzünden dilim boşa döner.
+    // roll 0.97 normalde kupon bandı (son %4): kilit yüzünden dilim teselliye (+1 tarama) döner.
     const res = await handleSpinWheel(db, input({ roll: 0.97 }));
-    assert.equal(res.reward.type, "none");
-    assert.equal([...db.store.keys()].filter((k) => k.startsWith("reward_ledger/")).length, 0);
+    assert.equal(res.reward.type, "scan_credits");
+    assert.equal(res.reward.credits, 1);
 
     // Premium havuzundaki kupon arkadaşa hediyedir: çevirenin kilidi onu engellemez.
     db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
@@ -226,4 +234,46 @@ test("mağaza ödülünü başka kampanyayla almış ücretsiz kullanıcıya ça
     db.store.set("users/cark1", { subscriptionStatus: "premium" });
     const res2 = await handleSpinWheel(db, input({ roll: 0.5 }));
     assert.equal(res2.reward.campaignId, "TESTHEDIYE");
+});
+
+test("kademeli havuz: +10'a kadar tarama, görsel en çok +5, teselli en küçük tarama dilimidir ve bant ağırlığı korunur", async () => {
+    const LADDER = {
+        free: [
+            { id: "scan3", type: "scan_credits", credits: 3, weight: 20 },
+            { id: "scan1", type: "scan_credits", credits: 1, weight: 30 },
+            { id: "scan10", type: "scan_credits", credits: 10, weight: 10 },
+            { id: "boost", type: "boost_week", scans: 10, days: 7, weight: 30 },
+            { id: "ay1", type: "coupon", campaignId: "TESTAY1", weight: 10 },
+        ],
+        premium: [
+            { id: "gorsel9", type: "image_credits", credits: 9, weight: 50 },
+            { id: "gorsel2", type: "image_credits", credits: 2, weight: 50 },
+        ],
+        bonusCap: 20,
+    };
+    const parsed = parseWheelConfig(LADDER);
+    assert.equal(parsed.free.find((r) => r.id === "scan10").credits, 10);
+    // Görsel dilimi +5'i aşamaz: geçersiz değer varsayılana (1) döner.
+    assert.equal(parsed.premium.find((r) => r.id === "gorsel9").credits, 1);
+    assert.equal(parseWheelConfig({ free: [{ id: "x", type: "scan_credits", credits: 11, weight: 1 }] }).free[0].credits, 1);
+
+    const db = makeDb();
+    db.store.set("config/wheel", LADDER);
+    // +10 bandı (0.5-0.6) normal kullanıcıya +10 verir.
+    const res = await handleSpinWheel(db, input({ roll: 0.55 }));
+    assert.equal(res.reward.credits, 10);
+    assert.equal(db.store.get("users/cark1").bonusScanCredits, 10);
+
+    // Tavan dolu (20): tarama bantları teselliye (scan1, +1) döner; boost ve kupon bantları yerinde kalır.
+    db.store.set("users/cark1", { bonusScanCredits: 20 });
+    const spin = async (roll) => {
+        db.store.delete(`wheel_spins/${weekKey()}_${HASH}`);
+        db.store.delete(`wheel_spins/${weekKey()}_ucark1`);
+        return handleSpinWheel(db, input({ roll }));
+    };
+    assert.equal((await spin(0.1)).reward.id, "scan1");
+    assert.equal((await spin(0.55)).reward.id, "scan1");
+    assert.equal((await spin(0.75)).reward.type, "boost_week");
+    assert.equal((await spin(0.95)).reward.campaignId, "TESTAY1");
+    assert.equal(db.store.get("users/cark1").bonusScanCredits, 22);
 });

@@ -960,7 +960,8 @@
         "greeting": "This week's free spin is waiting for you!",
         "spin": "Spin the Wheel",
         "youWon": "Congrats, you won a reward!",
-        "rewardScan": "+{{credits}} scan credit",
+        "rewardScan": "+{{credits}} scan credits",
+        "rewardScanOne": "+1 scan credit",
         "rewardBoost": "{{days}} days ad free + {{scans}} scans",
         "rewardCoupon": "Coupon: first month of Premium free",
         "rewardGift": "Gift for a friend: first month of Premium free",
@@ -983,7 +984,8 @@
         "flingHint": "Flick the wheel with your finger or tap the button.",
         "oddsNone": "Empty slice, no reward",
         "segImage": "+{{credits}} Visual",
-        "rewardImage": "+{{credits}} AI visual credit"
+        "rewardImage": "+{{credits}} AI visual credits",
+        "rewardImageOne": "+1 AI visual credit"
     },
     "rewards": {
         "title": "My Rewards",

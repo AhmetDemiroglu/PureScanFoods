@@ -961,6 +961,7 @@
         "spin": "Çarkı Çevir",
         "youWon": "Tebrikler, ödül kazandın!",
         "rewardScan": "+{{credits}} tarama hakkı",
+        "rewardScanOne": "+1 tarama hakkı",
         "rewardBoost": "{{days}} gün reklamsız + {{scans}} tarama",
         "rewardCoupon": "1 ay ücretsiz Premium kuponu",
         "rewardGift": "Arkadaşına hediye: 1 ay ücretsiz Premium",
@@ -983,7 +984,8 @@
         "flingHint": "Çarkı parmağınla çevirip bırak ya da düğmeye dokun.",
         "oddsNone": "Boş dilim, ödül çıkmaz",
         "segImage": "+{{credits}} Görsel",
-        "rewardImage": "+{{credits}} AI görsel hakkı"
+        "rewardImage": "+{{credits}} AI görsel hakkı",
+        "rewardImageOne": "+1 AI görsel hakkı"
     },
     "rewards": {
         "title": "Ödüllerim",

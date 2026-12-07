@@ -37,8 +37,8 @@ export default function RewardsSheet({ visible, onClose }: RewardsSheetProps) {
     d ? d.toLocaleDateString(i18n.language === "tr" ? "tr-TR" : i18n.language === "es" ? "es-ES" : "en-US", { day: "numeric", month: "short" }) : "";
 
   const rowLabel = (r: RewardEntry): string => {
-    if (r.type === "scan_credits") return t("wheel.rewardScan", { credits: r.credits || 1 });
-    if (r.type === "image_credits") return t("wheel.rewardImage", { credits: r.credits || 1 });
+    if (r.type === "scan_credits") return ((r.credits || 1) === 1 ? t("wheel.rewardScanOne") : t("wheel.rewardScan", { credits: r.credits }));
+    if (r.type === "image_credits") return ((r.credits || 1) === 1 ? t("wheel.rewardImageOne") : t("wheel.rewardImage", { credits: r.credits }));
     if (r.type === "boost_week") return t("wheel.rewardBoost", { days: r.days || 7, scans: r.scans || 10 });
     if (r.type === "coupon" || r.type === "store_offer") return t("rewards.coupon");
     return r.type;
