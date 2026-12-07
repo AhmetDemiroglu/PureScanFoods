@@ -349,3 +349,15 @@ test("test cihazı: emülatör, tekrar kurulum, yayın öncesi sürüm ve elle i
     assert.equal(classifyInstalls(installs, s2).has("sim"), false);
     assert.equal(cmpVersion("4.10.0", "4.9.9"), 1);
 });
+
+test("test cihazı: hiç yayınlanmamış sürüm (never) hep test sayılır", () => {
+    const s = parseTestSettings({ releases: { ios: { "4.4.0": "never", "4.5.0": "2026-12-05" } } }, { iosLatest: "4.3.0" });
+    const r = classifyInstalls([
+        { id: "a", platform: "ios", appVersion: "4.4.0", firstVersion: "4.4.0", firstSeenDay: "2026-12-20" },
+        { id: "b", platform: "ios", appVersion: "4.5.0", firstVersion: "4.5.0", firstSeenDay: "2026-12-06" },
+        { id: "c", platform: "ios", appVersion: "4.5.0", firstVersion: "4.5.0", firstSeenDay: "2026-12-04" },
+    ], s);
+    assert.equal(r.get("a"), "prerelease");
+    assert.equal(r.has("b"), false);
+    assert.equal(r.get("c"), "prerelease");
+});

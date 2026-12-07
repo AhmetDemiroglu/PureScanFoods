@@ -277,3 +277,14 @@ test("kademeli havuz: +10'a kadar tarama, görsel en çok +5, teselli en küçü
     assert.equal((await spin(0.95)).reward.campaignId, "TESTAY1");
     assert.equal(db.store.get("users/cark1").bonusScanCredits, 22);
 });
+
+test("mağaza abonesi (RevenueCat) uygulama bildirmese de premium havuzunu görür; süresi geçmiş abonelik görmez", async () => {
+    const db = makeDb();
+    db.store.set("config/wheel", CFG);
+    db.store.set("users/cark1", { subscriptionStatus: "free", rc: { entitled: true, expiresAt: Timestamp.fromMillis(Date.now() + 86400000) } });
+    const st = await handleSpinWheel(db, input({ stage: "status", clientPremium: false }));
+    assert.deepEqual(st.pool.map((p) => p.id), ["hediye"]);
+    db.store.set("users/cark1", { rc: { entitled: true, expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
+    const st2 = await handleSpinWheel(db, input({ stage: "status", clientPremium: false }));
+    assert.deepEqual(st2.pool.map((p) => p.id), ["scan1", "boost", "ay1"]);
+});

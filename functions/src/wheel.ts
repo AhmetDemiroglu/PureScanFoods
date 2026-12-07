@@ -141,7 +141,12 @@ export async function handleSpinWheel(db: Firestore, input: SpinInput): Promise<
     if (!cfg) return { status: "error", reason: "unavailable" };
 
     const userSnap = await db.doc(`users/${input.uid}`).get();
-    const serverPremium = userSnap.exists && userSnap.get("subscriptionStatus") === "premium";
+    // Premium: elle verilen (subscriptionStatus) YA DA mağaza aboneliği (RevenueCat webhook'unun yazdığı rc özeti).
+    // Eskiden yalnız elle verilen tanınıyordu; mağaza abonesinde uygulamanın bildirdiği değere bakılıyordu, o değer
+    // açılışta RevenueCat'ten geç geldiği için ilk istekte ücretsiz havuz dönüyordu (Ahmet 2026-12-07).
+    const rc = userSnap.exists ? (userSnap.get("rc") as { entitled?: boolean; expiresAt?: Timestamp | null } | undefined) : undefined;
+    const rcPremium = rc?.entitled === true && (!rc.expiresAt || rc.expiresAt.toMillis() > Date.now());
+    const serverPremium = userSnap.exists && (userSnap.get("subscriptionStatus") === "premium" || rcPremium);
     const premium = serverPremium || input.clientPremium;
     const basePool = premium ? cfg.premium : cfg.free;
 

@@ -703,6 +703,7 @@ export const handlers: Record<string, Handler> = {
             reachPlatform: {} as Record<string, number>,
             reachLang: {} as Record<string, number>,
         };
+        const seenTokens = new Set<string>();
         for (const d of snap.docs) {
             if (test.installs.has(d.id)) {
                 out.testInstalls++;
@@ -722,6 +723,11 @@ export const handlers: Record<string, Handler> = {
             if (consent) out.marketing++;
             if (consent && !token) out.consentNoToken++;
             if (!token) continue;
+            // Aynı telefon yeniden kurulunca eski kurulum kaydı da aynı bildirim adresini taşır: gönderim adres başına
+            // bir kez yapılır (resolveTargets), sayım da öyle olmalı.
+            const tokenValue = String(d.get("pushToken"));
+            if (seenTokens.has(tokenValue)) continue;
+            seenTokens.add(tokenValue);
             out.tokens++;
             add(out.platform, String(d.get("platform") || ""));
             add(out.lang, String(d.get("lang") || ""));

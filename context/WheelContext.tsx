@@ -22,14 +22,18 @@ export const WheelProvider = ({ children }: { children: React.ReactNode }) => {
     const { user, deviceId, isPremium } = useAuth();
     const [status, setStatus] = useState<WheelStatus | null>(null);
     const lastFetch = useRef(0);
+    /** Yarışan isteklerde yalnız EN SON isteğin cevabı yazılır: açılışta abonelik bilgisi geç gelince iki istek
+     * çıkıyor, eski (ücretsiz) cevap yeni (premium) cevabın üstüne yazılıp premium kullanıcıya ücretsiz havuz gösteriyordu. */
+    const seq = useRef(0);
     const premiumRef = useRef(isPremium);
     premiumRef.current = isPremium;
 
     const refresh = useCallback(async () => {
         if (!user || !deviceId) return;
         lastFetch.current = Date.now();
+        const mine = ++seq.current;
         const s = await getWheelStatus(deviceId, premiumRef.current);
-        if (s) setStatus(s);
+        if (s && mine === seq.current) setStatus(s);
     }, [user, deviceId]);
 
     // isPremium da bağımlılıkta: abonelik değişince (yükselme VEYA free'ye düşme) havuz anında

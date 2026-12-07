@@ -5,7 +5,9 @@
  *   emulator    Android emülatörü (model "sdk_gphone..." gibi)
  *   repeat      aynı cihazda 3 ya da daha çok ayrı kurulum (mağaza inceleme robotları, kendi deneme cihazımız)
  *   prerelease  sürüm o platformda yayına girmeden önce açıldı (simülatör, mağaza incelemesi, TestFlight)
- * Yayın günü admin_settings/testing.releases içinde durur: Mobil yönetiminde "güncel sürüm" yükseltilince yazılır.
+ * Yayın günü admin_settings/testing.releases içinde durur. iOS için App Store'daki canlı sürüm kendiliğinden okunup
+ * yazılır; Android için Mobil yönetiminde "güncel sürüm" yükseltilince yazılır. "never": o sürüm o platformda hiç
+ * yayınlanmadı (ör. iOS 4.4.0 incelemeden çekildi), o sürümle açılan kurulum hep test sayılır.
  * Ayarlar admin_settings/testing belgesindedir (istemciye kapalı). */
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { istanbulDay } from "./usage";
@@ -43,7 +45,7 @@ export function parseTestSettings(data: Record<string, any> | undefined | null, 
         const m = data?.releases?.[p];
         if (m && typeof m === "object") {
             for (const [ver, day] of Object.entries(m)) {
-                if (/^\d{1,3}(\.\d{1,3}){0,3}$/.test(ver) && typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) releases[p][ver] = day;
+                if (/^\d{1,3}(\.\d{1,3}){0,3}$/.test(ver) && typeof day === "string" && (day === "never" || /^\d{4}-\d{2}-\d{2}$/.test(day))) releases[p][ver] = day;
             }
         }
     }
@@ -95,7 +97,7 @@ export function classifyInstalls(installs: InstallLite[], s: TestSettings): Map<
         if (ver && (platform === "ios" || platform === "android")) {
             const released = s.releases[platform]?.[ver];
             if (released) {
-                if (i.firstSeenDay && i.firstSeenDay < released) out.set(i.id, "prerelease");
+                if (released === "never" || (i.firstSeenDay && i.firstSeenDay < released)) out.set(i.id, "prerelease");
             } else if (s.latest[platform] && cmpVersion(ver, s.latest[platform]) > 0) {
                 out.set(i.id, "prerelease");
             }
@@ -123,6 +125,30 @@ export function testUidsOf(installs: InstallLite[], reasons: Map<string, TestRea
     return test;
 }
 
+/** App Store'daki uygulama kimliği (mağaza sayfasında herkese açık). */
+const APP_STORE_ID = "6778348937";
+let storeCheckAt = 0;
+
+/** App Store'daki canlı iOS sürümünü okur; yayın günü kayıtlı değilse yazar. Saatte en çok bir kez, hata sessiz geçer. */
+async function syncIosRelease(db: Firestore, settings: TestSettings, fetcher: typeof fetch = fetch): Promise<boolean> {
+    if (Date.now() - storeCheckAt < 60 * 60 * 1000) return false;
+    storeCheckAt = Date.now();
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3000);
+        const res = await fetcher(`https://itunes.apple.com/lookup?id=${APP_STORE_ID}&country=tr`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        const r = ((await res.json()) as any)?.results?.[0];
+        const ver = typeof r?.version === "string" && /^\d{1,3}(\.\d{1,3}){0,3}$/.test(r.version) ? r.version : "";
+        const at = Date.parse(String(r?.currentVersionReleaseDate || ""));
+        if (!ver || !at || settings.releases.ios[ver]) return false;
+        await db.doc("admin_settings/testing").set({ releases: { ios: { [ver]: istanbulDay(new Date(at)) } } }, { merge: true });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 let cache: { at: number; info: TestInfo } | null = null;
 
 export function dropTestCache(): void {
@@ -140,7 +166,8 @@ export async function loadTestInfo(db: Firestore, fresh = false): Promise<TestIn
         id: d.id, uid: d.get("uid"), uids: d.get("uids"), deviceHash: d.get("deviceHash"), platform: d.get("platform"),
         model: d.get("model"), appVersion: d.get("appVersion"), firstVersion: d.get("firstVersion"), firstSeenDay: d.get("firstSeenDay"),
     }));
-    const settings = parseTestSettings(settingsSnap.data(), appSnap.data());
+    let settings = parseTestSettings(settingsSnap.data(), appSnap.data());
+    if (await syncIosRelease(db, settings)) settings = parseTestSettings((await db.doc("admin_settings/testing").get()).data(), appSnap.data());
     const reasons = classifyInstalls(installs, settings);
     const info: TestInfo = { settings, reasons, installs: new Set(reasons.keys()), uids: testUidsOf(installs, reasons, settings.uids) };
     cache = { at: Date.now(), info };
