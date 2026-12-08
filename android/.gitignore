@@ -7,6 +7,7 @@
 build/
 .idea
 .gradle
+.kotlin/
 local.properties
 key.properties
 *.iml
