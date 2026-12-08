@@ -41,3 +41,13 @@ export const extractText = (apiResult: any): string => {
         .join("")
         .trim();
 };
+
+// Gemini'nin kabul ettiği görsel türleri. Galeriden PNG (ekran görüntüsü) ya da WebP gelebilir;
+// tanınmayan ya da boş tür eskisi gibi JPEG olarak gönderilir.
+const GEMINI_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
+
+export const imageMimeFor = (mimeType?: string | null): string => {
+    const type = String(mimeType || "").toLowerCase();
+    if (type === "image/jpg") return "image/jpeg";
+    return GEMINI_IMAGE_TYPES.has(type) ? type : "image/jpeg";
+};

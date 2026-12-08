@@ -24,7 +24,7 @@ import { withPickerRetry } from "../../lib/pickerRetry";
 import { classifyScanFailure, type EmptyScanReason, type ScanMethod } from "../../lib/scanFailure";
 import { TempStore } from "../../lib/tempStore";
 import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/prompt";
-import { endpointFor, extractText, jsonConfig } from "../../lib/aiModels";
+import { endpointFor, extractText, jsonConfig, imageMimeFor } from "../../lib/aiModels";
 import { ANALYSIS_SCHEMA } from "../../lib/analysisSchema";
 import { readIngredientLabel, labelToAnalysisInput } from "../../lib/labelReader";
 import { getIngredientsByBarcode, offPromptContext, type FoodProduct } from "../../lib/openFoodFacts";
@@ -489,7 +489,7 @@ export default function ScanScreen() {
   ) => {
     const systemPrompt = generateAnalysisPrompt(i18n.language);
     const source = opts?.source ?? "photo";
-    const mimeType = opts?.mimeType || "image/jpeg";
+    const mimeType = imageMimeFor(opts?.mimeType);
 
     setProcessingStage(1);
     let label = await readIngredientLabel(base64Image, mimeType);
@@ -741,7 +741,7 @@ export default function ScanScreen() {
                   style={[styles.modalButton, styles.modalButtonSecondary]}
                   onPress={() => setShowNotFoundModal(false)}
                 >
-                  <Text style={styles.modalButtonTextSecondary}>{t("common.cancel")}</Text>
+                  <Text style={styles.modalButtonTextSecondary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("common.cancel")}</Text>
                 </Pressable>
 
                 <Pressable
@@ -752,7 +752,7 @@ export default function ScanScreen() {
                     setTimeout(() => setShowCamera(true), 300); // Kamerayı aç (hafif gecikme ile)
                   }}
                 >
-                  <Text style={styles.modalButtonTextPrimary}>{t("home.actions.scanIngredients")}</Text>
+                  <Text style={styles.modalButtonTextPrimary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("home.actions.scanIngredients")}</Text>
                   <Ionicons name="camera" size={18} color={colors.white} />
                 </Pressable>
               </View>
@@ -817,13 +817,14 @@ export default function ScanScreen() {
                 style={[styles.modalButton, styles.modalButtonSecondary]}
                 onPress={() => setShowInvalidScanModal(false)}
               >
-                <Text style={styles.modalButtonTextSecondary}>
+                <Text style={styles.modalButtonTextSecondary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {t("common.cancel", { defaultValue: "Vazgeç" })}
                 </Text>
               </Pressable>
 
+              {/* Simgeli ve uzun yazılı düğme daha geniş: büyük yazı boyutunda "Tekrar Deneyin" tam boyda sığar. */}
               <Pressable
-                style={[styles.modalButton, styles.modalButtonPrimary]}
+                style={[styles.modalButton, styles.modalButtonPrimary, { flex: 1.5 }]}
                 onPress={() => {
                   setShowInvalidScanModal(false);
                   if (activeTab === "camera") {
@@ -831,8 +832,8 @@ export default function ScanScreen() {
                   }
                 }}
               >
-                <Ionicons name="refresh" size={18} color={colors.white} style={{ marginLeft: 4 }} />
-                <Text style={styles.modalButtonTextPrimary}>
+                <Ionicons name="refresh" size={18} color={colors.white} />
+                <Text style={styles.modalButtonTextPrimary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                   {t("common.tryAgain", { defaultValue: "Tekrar Dene" })}
                 </Text>
               </Pressable>
@@ -853,13 +854,13 @@ export default function ScanScreen() {
               <Ionicons name="alert-circle" size={48} color={colors.warning} />
             </View>
             <Text style={styles.modalTitle}>{errorTitle}</Text>
-            <Text style={styles.modalText}>{errorDescription}</Text>
+            <Text style={[styles.modalText, { marginBottom: 24 }]}>{errorDescription}</Text>
             <View style={styles.modalButtons}>
               <Pressable
                 style={[styles.modalButton, styles.modalButtonPrimary]}
                 onPress={() => setShowErrorModal(false)}
               >
-                <Text style={styles.modalButtonTextPrimary}>{t("common.ok", { defaultValue: "Tamam" })}</Text>
+                <Text style={styles.modalButtonTextPrimary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t("common.ok", { defaultValue: "Tamam" })}</Text>
               </Pressable>
             </View>
           </View>
@@ -1137,6 +1138,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   modalButton: {
     flex: 1,
     paddingVertical: 14,
+    paddingHorizontal: 10,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1149,15 +1151,20 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   modalButtonSecondary: {
     backgroundColor: colors.gray[100],
   },
+  // flexShrink: yazı simgeyle birlikte düğmeye sığmazsa küçülür, düğmenin dışına taşmaz.
   modalButtonTextPrimary: {
     color: colors.white,
     fontWeight: '600',
     fontSize: 15,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   modalButtonTextSecondary: {
     color: colors.gray[600],
     fontWeight: '600',
     fontSize: 15,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });
 
