@@ -680,7 +680,8 @@
         "notFoundTitle": "Ürün Bulunamadı",
         "notFoundDesc": "Bu ürün veritabanımızda yok ama üzülme! İçeriği kamerayla tarayarak anında analiz yapabilirsin.",
         "invalidScanTitle": "Analiz Yapılamadı",
-        "invalidScanDesc": "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil."
+        "invalidScanDesc": "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil.",
+        "listUnreadableDesc": "İçindekiler listesi okunamadı. Listeyi çerçeveye al, biraz yaklaş ve iyi ışıkta tekrar çek."
     },
     "auth": {
         "welcome_back": "Tekrar Hoş Geldin!",
@@ -783,6 +784,8 @@
         "imageLoad": "Görsel yüklenirken hata oluştu.",
         "analysisFailed": "Analiz verisi işlenemedi.",
         "network": "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+        "galleryOpen": "Galeri açılamadı. Uygulamayı kapatıp yeniden açtıktan sonra tekrar deneyin.",
+        "analysisUnavailable": "Analiz şu anda tamamlanamadı. İnternet bağlantınızı kontrol edip biraz sonra tekrar deneyin.",
         "crashTitle": "Bir şeyler ters gitti",
         "crashBody": "Beklenmeyen bir hata oluştu. Hata kaydedildi. Yeniden deneyebilirsiniz.",
         "crashRetry": "Yeniden dene"

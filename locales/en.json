@@ -680,7 +680,8 @@
         "notFoundTitle": "Product Not Found",
         "notFoundDesc": "This product is not in our database, but don't worry! You can scan the ingredients directly with the camera.",
         "invalidScanTitle": "Analysis Failed",
-        "invalidScanDesc": "No readable food ingredients detected or this is not a food product."
+        "invalidScanDesc": "No readable food ingredients detected or this is not a food product.",
+        "listUnreadableDesc": "The ingredient list couldn't be read. Fit the list in the frame, move a little closer and try again in good light."
     },
     "auth": {
         "welcome_back": "Welcome Back!",
@@ -783,6 +784,8 @@
         "imageLoad": "An error occurred while loading the image.",
         "analysisFailed": "Analysis data could not be processed.",
         "network": "Could not connect. Check your internet connection and try again.",
+        "galleryOpen": "The gallery couldn't be opened. Close the app, reopen it and try again.",
+        "analysisUnavailable": "The analysis couldn't be completed right now. Check your internet connection and try again in a moment.",
         "crashTitle": "Something went wrong",
         "crashBody": "An unexpected error occurred and was reported. You can try again.",
         "crashRetry": "Try again"

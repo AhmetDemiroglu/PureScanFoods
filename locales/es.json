@@ -680,7 +680,8 @@
         "notFoundTitle": "Producto No Encontrado",
         "notFoundDesc": "Este producto no está en nuestra base de datos, ¡pero no te preocupes! Puedes escanear los ingredientes directamente con la cámara.",
         "invalidScanTitle": "Análisis Fallido",
-        "invalidScanDesc": "No se detectaron ingredientes alimentarios legibles o esto no es un producto alimenticio."
+        "invalidScanDesc": "No se detectaron ingredientes alimentarios legibles o esto no es un producto alimenticio.",
+        "listUnreadableDesc": "No se pudo leer la lista de ingredientes. Encuadra la lista, acércate un poco e inténtalo de nuevo con buena luz."
     },
     "auth": {
         "welcome_back": "¡Bienvenido de Vuelta!",
@@ -783,6 +784,8 @@
         "imageLoad": "Ocurrió un error al cargar la imagen.",
         "analysisFailed": "No se pudieron procesar los datos del análisis.",
         "network": "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo.",
+        "galleryOpen": "No se pudo abrir la galería. Cierra la app, vuelve a abrirla e inténtalo de nuevo.",
+        "analysisUnavailable": "El análisis no se pudo completar en este momento. Revisa tu conexión a internet e inténtalo de nuevo en un momento.",
         "crashTitle": "Algo salió mal",
         "crashBody": "Se produjo un error inesperado y se registró. Puedes intentarlo de nuevo.",
         "crashRetry": "Reintentar"

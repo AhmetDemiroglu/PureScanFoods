@@ -6,7 +6,7 @@ import { Badge, Button, Modal, Select, Spinner, Tabs, Textarea, Toggle, useActio
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
 
-const KIND: Record<string, string> = { js: "Uygulama hatası", fatal: "Çökme", scan: "Başarısız tarama", ai: "Yapay zeka", network: "Ağ", purchase: "Satın alma", push: "Bildirim", job: "Zamanlanmış iş" };
+const KIND: Record<string, string> = { js: "Uygulama hatası", fatal: "Çökme", scan: "Başarısız tarama", scan_empty: "Sonuçsuz tarama", ai: "Yapay zeka", network: "Ağ", purchase: "Satın alma", push: "Bildirim", job: "Zamanlanmış iş" };
 const REASON: Record<string, string> = { type: "Ürün türü yanlış", ingredients: "İçerik yanlış", score: "Puan yanlış", other: "Diğer" };
 
 type Tab = "errors" | "groups" | "feedback";

@@ -108,7 +108,7 @@ export async function deleteMyTelemetry(): Promise<void> {
     }
 }
 
-export type ErrorKind = "js" | "fatal" | "scan" | "ai" | "network" | "purchase" | "push";
+export type ErrorKind = "js" | "fatal" | "scan" | "scan_empty" | "ai" | "network" | "purchase" | "push";
 
 const MAX_PER_SESSION = 12;
 let sent = 0;
@@ -139,6 +139,20 @@ export async function reportError(kind: ErrorKind, error: unknown, extra?: { scr
     } catch {
         // Hata kaydı da düşerse yapacak bir şey yok.
     }
+}
+
+const EMPTY_SCAN_TEXT = {
+    not_food: "Sonuçsuz tarama: görüntüde gıda ürünü bulunamadı",
+    unreadable: "Sonuçsuz tarama: içindekiler listesi okunamadı",
+} as const;
+
+/**
+ * Sonuçsuz biten tarama: hata fırlamadı ama kullanıcı sonuç alamadı ("Analiz Yapılamadı" penceresi).
+ * Eskiden hiç kaydedilmiyordu, bu yüzden panelde görünmüyordu. Yalnız neden ve yöntem gider, tarama içeriği gitmez.
+ * Oturum başına her neden bir kez kaydedilir (reportError aynı iletiyi tekrar göndermez).
+ */
+export function reportEmptyScan(reason: keyof typeof EMPTY_SCAN_TEXT, method: string, detail?: Record<string, unknown>): void {
+    void reportError("scan_empty", { message: `${EMPTY_SCAN_TEXT[reason]} (${method})` }, { screen: "scan", detail: { ...(detail || {}), method, reason } });
 }
 
 let globalHandlerInstalled = false;

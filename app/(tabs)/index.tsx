@@ -19,8 +19,9 @@ import { getScanHistoryFromDB, type ScanResult } from "../../lib/firestore";
 import { scanToResultData } from "../../lib/scanHistory";
 import { computeHomeLayout, LAST_SCAN_STRIP_SPACE } from "../../lib/heroLayout";
 import { callGemini } from "../../lib/api";
-import { reportError } from "../../lib/telemetry";
+import { reportEmptyScan, reportError } from "../../lib/telemetry";
 import { withPickerRetry } from "../../lib/pickerRetry";
+import { classifyScanFailure, type EmptyScanReason, type ScanMethod } from "../../lib/scanFailure";
 import { TempStore } from "../../lib/tempStore";
 import { generateAnalysisPrompt, generateBarcodeDataPrompt } from "../../lib/prompt";
 import { endpointFor, extractText, jsonConfig } from "../../lib/aiModels";
@@ -230,6 +231,7 @@ export default function ScanScreen() {
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [showInvalidScanModal, setShowInvalidScanModal] = useState(false);
+  const [invalidReason, setInvalidReason] = useState<EmptyScanReason>("not_food");
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorTitle, setErrorTitle] = useState("");
   const [errorDescription, setErrorDescription] = useState("");
@@ -254,6 +256,25 @@ export default function ScanScreen() {
     setErrorTitle(title);
     setErrorDescription(description);
     setShowErrorModal(true);
+  };
+
+  // Teknik hatanın açıklaması: galeri açılamadı, bağlantı yok ya da analiz cevap vermedi.
+  // "Okunabilir gıda içeriği bulunamadı" metni yalnız gerçekten sonuçsuz taramada gösterilir;
+  // eskiden her hatada o metin çıkıyor, kullanıcı fotoğrafın kötü olduğunu sanıyordu.
+  const failureText = (error: unknown) => {
+    const kind = classifyScanFailure(error);
+    if (kind === "gallery") return t("errors.galleryOpen", { defaultValue: "Galeri açılamadı. Uygulamayı kapatıp yeniden açtıktan sonra tekrar deneyin." });
+    if (kind === "network") return t("errors.network", { defaultValue: "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin." });
+    return t("errors.analysisUnavailable", { defaultValue: "Analiz şu anda tamamlanamadı. İnternet bağlantınızı kontrol edip biraz sonra tekrar deneyin." });
+  };
+
+  // Sonuçsuz tarama: hata yok ama sonuç da yok. Pencere nedeni söyler, kayıt panele gider.
+  // "Liste okunamadı" açıklaması yalnız fotoğraf ve galeride anlamlıdır.
+  const showEmptyScan = (reason: EmptyScanReason, method: ScanMethod) => {
+    setInvalidReason(method === "photo" || method === "gallery" ? reason : "not_food");
+    setIsScanning(false);
+    setShowInvalidScanModal(true);
+    reportEmptyScan(reason, method);
   };
 
   const handleBarcodeSearch = async () => {
@@ -297,7 +318,7 @@ export default function ScanScreen() {
       void reportError("scan", error, { screen: "scan", detail: { method: "barcode_input" } });
       openErrorModal(
         t("errors.generic", { defaultValue: "Bir hata oluştu, lütfen tekrar deneyin." }),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+        failureText(error)
       );
       setIsScanning(false);
     }
@@ -340,7 +361,7 @@ export default function ScanScreen() {
       void reportError("scan", error, { screen: "scan", detail: { method: "barcode_camera" } });
       openErrorModal(
         t("errors.barcodeProcessing"),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+        failureText(error)
       );
       setIsScanning(false);
       scanLockRef.current = false;
@@ -376,7 +397,7 @@ export default function ScanScreen() {
       void reportError("scan", error, { screen: "scan", detail: { method: "text" } });
       openErrorModal(
         t("errors.generic", { defaultValue: "Bir hata oluştu." }),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+        failureText(error)
       );
       setIsScanning(false);
     }
@@ -386,15 +407,15 @@ export default function ScanScreen() {
     apiResult: any,
     imageUri?: string | null,
     offData?: FoodProduct,
-    extra?: { labelAllergenNotes?: string[]; label?: { printedName?: string; headings?: string[] } }
+    extra?: { labelAllergenNotes?: string[]; label?: { printedName?: string; headings?: string[] }; source?: ScanMethod }
   ) => {
     setProcessingStage(3);
     try {
       const parsedData = parseAnalysisJson(apiResult);
 
       if (parsedData.product?.isFood === false || !parsedData.details?.ingredients || parsedData.details.ingredients.length === 0) {
-        setIsScanning(false);
-        setShowInvalidScanModal(true);
+        const source: ScanMethod = extra?.source ?? (offData ? "barcode" : activeTab === "text" ? "text" : "photo");
+        showEmptyScan(parsedData.product?.isFood === false ? "not_food" : "unreadable", source);
         return;
       }
 
@@ -448,7 +469,7 @@ export default function ScanScreen() {
       void reportError("scan", e, { screen: "scan", detail: { method: "parse" } });
       openErrorModal(
         t("errors.analysisFailed"),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+        failureText(e)
       );
       setIsScanning(false);
     }
@@ -462,12 +483,16 @@ export default function ScanScreen() {
   const analyzeImageWithGemini = async (
     base64Image: string,
     imageUri?: string,
-    getWideImage?: () => Promise<Shot | null>
+    getWideImage?: () => Promise<Shot | null>,
+    // source: kayıt ve açıklama için çekim mi galeri mi. mimeType: galeriden PNG gelebilir (ekran görüntüsü).
+    opts?: { source?: "photo" | "gallery"; mimeType?: string }
   ) => {
     const systemPrompt = generateAnalysisPrompt(i18n.language);
+    const source = opts?.source ?? "photo";
+    const mimeType = opts?.mimeType || "image/jpeg";
 
     setProcessingStage(1);
-    let label = await readIngredientLabel(base64Image);
+    let label = await readIngredientLabel(base64Image, mimeType);
     let wide: Shot | null = null;
 
     if (label.status !== "ok" && getWideImage) {
@@ -478,18 +503,19 @@ export default function ScanScreen() {
       }
       if (wide) {
         const second = await readIngredientLabel(wide.base64);
-        if (second.status === "ok" || label.status === "failed") label = second;
+        // İki okuma da sonuçsuzsa daha açık olan neden kalır: "gıda var ama liste okunamadı", "gıda yok"tan önce gelir.
+        const clearer = label.status === "notFood" && second.status === "notFood" && second.reason === "unreadable";
+        if (second.status === "ok" || label.status === "failed" || clearer) label = second;
       }
     }
 
     // Sonuç ekranında ve geçmişte, analize GİDEN kare görünür: kırpmanın doğru yerden
     // kesip kesmediği cihazda tek bakışta anlaşılır.
     const shownUri = wide?.uri ?? imageUri;
-    const imagePart = { inlineData: { mimeType: "image/jpeg", data: wide?.base64 ?? base64Image } };
+    const imagePart = { inlineData: { mimeType: wide ? "image/jpeg" : mimeType, data: wide?.base64 ?? base64Image } };
 
     if (label.status === "notFood") {
-      setIsScanning(false);
-      setShowInvalidScanModal(true);
+      showEmptyScan(label.reason, source);
       return;
     }
 
@@ -503,6 +529,7 @@ export default function ScanScreen() {
       processGeminiResult(apiResult, shownUri, undefined, {
         labelAllergenNotes: label.allergenNotes,
         label: { printedName: label.productName, headings: label.headings },
+        source,
       });
       return;
     }
@@ -514,7 +541,7 @@ export default function ScanScreen() {
         contents: [{ role: "user", parts: [{ text: systemPrompt }, imagePart] }]
       }, "analysis");
     }
-    processGeminiResult(apiResult, shownUri, undefined);
+    processGeminiResult(apiResult, shownUri, undefined, { source });
   };
 
   // Kamera penceresi fotoğrafı çekti: çerçeveye kırpılır ve analize gider. Hata (çekim dahil) shotFailed'e düşer.
@@ -543,7 +570,7 @@ export default function ScanScreen() {
     void reportError("scan", e, { screen: "scan", detail: { method: "photo" } });
     openErrorModal(
       t("errors.generic", { defaultValue: "Bir hata oluştu." }),
-      t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+      failureText(e)
     );
     setIsScanning(false);
   };
@@ -563,14 +590,17 @@ export default function ScanScreen() {
         setIsScanning(true);
         setShowCamera(false); // Modal açıksa kapat
 
-        await analyzeImageWithGemini(result.assets[0].base64, result.assets[0].uri);
+        await analyzeImageWithGemini(result.assets[0].base64, result.assets[0].uri, undefined, {
+          source: "gallery",
+          mimeType: result.assets[0].mimeType,
+        });
       }
     } catch (err) {
       console.error("Galeri Hatası:", err);
       void reportError("scan", err, { screen: "scan", detail: { method: "gallery" } });
       openErrorModal(
         t("errors.imageLoad"),
-        t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi veya bu bir gıda ürünü değil." })
+        failureText(err)
       );
       setIsScanning(false);
     }
@@ -776,7 +806,9 @@ export default function ScanScreen() {
             </Text>
 
             <Text style={[styles.modalText, { marginBottom: 32, maxWidth: '85%' }]}>
-              {t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi. Işık açısını değiştirip tekrar deneyebilirsin." })}
+              {invalidReason === "unreadable"
+                ? t("scan.listUnreadableDesc", { defaultValue: "İçindekiler listesi okunamadı. Listeyi çerçeveye al, biraz yaklaş ve iyi ışıkta tekrar çek." })
+                : t("scan.invalidScanDesc", { defaultValue: "Görüntüde okunabilir bir gıda içeriği tespit edilemedi. Işık açısını değiştirip tekrar deneyebilirsin." })}
             </Text>
 
             {/* 3. Butonlar */}

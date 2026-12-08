@@ -6,6 +6,7 @@
 
 import { callGemini } from "./api";
 import { endpointFor, extractText, jsonConfig } from "./aiModels";
+import { emptyScanReason, type EmptyScanReason } from "./scanFailure";
 
 const LABEL_PROMPT = `You read food package labels for an allergy and additive checker.
 Read the product name and brand exactly as printed on the package into "product_name" and "brand" ("" if not visible).
@@ -37,17 +38,18 @@ const LABEL_SCHEMA = {
 
 export type LabelReadResult =
     | { status: "ok"; productName: string; brand: string; ingredients: string[]; allergenNotes: string[]; nutrition: string[]; nutritionBasis: string; servingSize: string; headings: string[] }
-    | { status: "notFood" }
+    // reason: görüntüde gıda yok ("not_food") ya da gıda var ama liste okunamadı ("unreadable").
+    | { status: "notFood"; reason: EmptyScanReason }
     | { status: "failed"; reason: string };
 
-export const readIngredientLabel = async (base64Image: string): Promise<LabelReadResult> => {
+export const readIngredientLabel = async (base64Image: string, mimeType = "image/jpeg"): Promise<LabelReadResult> => {
     try {
         const apiResult: any = await callGemini(endpointFor("labelReader"), {
             contents: [{
                 role: "user",
                 parts: [
                     { text: LABEL_PROMPT },
-                    { inlineData: { mimeType: "image/jpeg", data: base64Image } },
+                    { inlineData: { mimeType, data: base64Image } },
                 ],
             }],
             generationConfig: jsonConfig("low", LABEL_SCHEMA),
@@ -63,9 +65,8 @@ export const readIngredientLabel = async (base64Image: string): Promise<LabelRea
             ? data.ingredients.map((s: unknown) => String(s).trim()).filter(Boolean)
             : [];
 
-        if (data.isFood === false || data.legible === false || ingredients.length === 0) {
-            return { status: "notFood" };
-        }
+        const reason = emptyScanReason({ isFood: data.isFood, legible: data.legible, ingredientCount: ingredients.length });
+        if (reason) return { status: "notFood", reason };
 
         return {
             status: "ok",
