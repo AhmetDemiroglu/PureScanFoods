@@ -3,12 +3,37 @@ import { Link } from "react-router-dom";
 import { fmtAgo, fmtDate, fmtInt } from "../lib/format";
 import { BarsChart, ShareChart } from "../ui/charts";
 import { api } from "../lib/firebase";
-import { Badge, Button, ErrorBox, Notice, Spinner, Stat, useAction, useApi } from "../ui/kit";
+import { Badge, Button, ErrorBox, InfoTip, Notice, Spinner, Stat, useAction, useApi } from "../ui/kit";
+import { pendingVersions, type PendingVersion } from "../lib/releases";
 import { RangePicker, useDayRange } from "../ui/range";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
 
 const LANG: Record<string, string> = { tr: "Türkçe", en: "İngilizce", es: "İspanyolca" };
+const PLATFORM = { ios: "iOS", android: "Android" } as const;
+const STORE = { ios: "App Store'da", android: "Google Play'de" } as const;
+/** iOS yayın günü App Store'dan kendiliğinden okunur mu (okunmuyorsa Mobil yönetiminde elle yükseltilir). */
+const IOS_RELEASE_AUTO = true;
+
+/** Yayına girdiği kaydedilmemiş sürüm: o sürümle açılan kurulumlar test sayılıyor. Yalnız böyle bir sürüm varken görünür. */
+function PendingVersionNotice({ p }: { p: PendingVersion }) {
+    const name = PLATFORM[p.platform];
+    const first = p.firstSeenAt ? ` İlk kurulum ${fmtDate(p.firstSeenAt)}.` : "";
+    if (p.platform === "ios" && IOS_RELEASE_AUTO) {
+        return (
+            <Notice>
+                iOS {p.version} App Store'da henüz yayında görünmüyor. Bu sürümü açan {fmtInt(p.count)} kurulum (inceleme, TestFlight) test sayılıyor.{first} Sürüm yayına girince kendiliğinden gerçek sayılır.
+            </Notice>
+        );
+    }
+    return (
+        <Notice tone="warning">
+            {name} {p.version} sürümünü açan {fmtInt(p.count)} kurulum test sayılıyor. {p.latest ? `Mobil yönetiminde kayıtlı en güncel ${name} sürümü ${p.latest}.` : `Mobil yönetiminde en güncel ${name} sürümü girilmemiş.`}{first} Sürüm {STORE[p.platform]} yayındaysa{" "}
+            <Link to="/mobile" className="font-semibold text-primary">Mobil yönetiminde</Link> en güncel sürümü {p.version} yapın.
+        </Notice>
+    );
+}
+
 const TEST_REASON: Record<string, string> = { manual: "Elle işaretli", emulator: "Emülatör", repeat: "Aynı cihazda tekrar kurulum", prerelease: "Yayın öncesi sürüm" };
 
 export default function Installs() {
@@ -20,6 +45,7 @@ export default function Installs() {
     const days: any[] = overview.data?.days || [];
     const last = days[days.length - 1]?.installs;
     const share = (m: Record<string, number> | undefined, label?: (k: string) => string) => Object.entries(m || {}).map(([k, v]) => ({ name: label ? label(k) : k, value: v }));
+    const pending = useMemo(() => pendingVersions(list.data?.rows || [], list.data?.latest, list.data?.releases), [list.data]);
     const chart = useMemo(() => days.map((d) => ({ day: d.day, yeni: d.installs?.newCount || 0, etkin: d.installs?.active1 || 0 })), [days]);
 
     const columns: Array<Column<any>> = [
@@ -47,12 +73,19 @@ export default function Installs() {
     ];
 
     return (
-        <Page filters={<RangePicker value={range} onChange={setRange} />}>
+        <Page
+            filters={
+                <>
+                    <RangePicker value={range} onChange={setRange} />
+                    <InfoTip label="Kurulumlar nasıl sayılır">
+                        Uygulamayı 4.4.0 ya da sonraki bir sürümle açan her cihaz burada bir satırdır. Daha eski sürümde kalan cihazlar görünmez. Uygulamanın silindiği doğrudan öğrenilemez: bildirim gönderilince geçersiz çıkan cihaz "kaldırılmış" olarak işaretlenir. Test kurulumları sayılara girmez: emülatör, aynı cihazda üç ve üzeri kurulum, sürüm yayına girmeden önce açılan kurulum ve elle işaretlenenler.
+                    </InfoTip>
+                </>
+            }
+        >
+            {pending.map((p) => <PendingVersionNotice key={`${p.platform}-${p.version}`} p={p} />)}
             {overview.error ? <ErrorBox error={overview.error} retry={overview.reload} /> : !overview.data ? <Spinner /> : (
                 <>
-                    <Notice>
-                        Kurulum kaydı 4.4.0 sürümüyle başlar: o sürümü açan her cihaz burada bir satır olur. Eski sürümde kalan cihazlar görünmez. Bir uygulamanın silindiği doğrudan öğrenilemez. Bildirim gönderildiğinde geçersiz çıkan cihazlar "kaldırılmış" olarak işaretlenir. Test cihazları (emülatör, aynı cihazda üç ve üzeri kurulum, sürüm yayına girmeden önce açılan kurulumlar) sayılara girmez. Bir sürüm mağazada yayına girince Mobil yönetiminde güncel sürümü yükseltin: yükseltilmezse o sürümü kuran gerçek kullanıcılar da test sayılır.
-                    </Notice>
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Stat label="Kayıtlı kurulum" value={fmtInt(last?.total || 0)} sub={`4.4.0 ve sonrası. Ayrıca ${fmtInt(last?.test || 0)} test kurulumu sayılmadı`} />
                         <Stat label="Etkin kurulum (7 gün)" value={fmtInt(last?.active7 || 0)} sub={`Bugün ${fmtInt(last?.active1 || 0)}, 30 gün ${fmtInt(last?.active30 || 0)}`} tone="primary" />

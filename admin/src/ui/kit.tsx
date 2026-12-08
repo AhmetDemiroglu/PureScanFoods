@@ -115,6 +115,72 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warning" 
         </div>
     );
 }
+/* ───── Açıklama simgesi ─────
+ * Sabit açıklama metni sayfada satır kaplamaz: simgenin üstüne gelince, odaklanınca ya da dokununca açılır.
+ * Notice yalnız duruma bağlı uyarılar içindir (veri eksik, işlem gerekli). Her zaman doğru olan açıklama buraya girer. */
+export function InfoTip({ label = "Açıklama", children }: { label?: string; children: ReactNode }) {
+    const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+    const btn = useRef<HTMLButtonElement>(null);
+    const pop = useRef<HTMLDivElement>(null);
+    const pinned = useRef(false);
+    const place = useCallback(() => {
+        const r = btn.current?.getBoundingClientRect();
+        if (!r) return;
+        const width = Math.min(360, window.innerWidth - 32);
+        const left = Math.min(Math.max(16, r.right - width), window.innerWidth - width - 16);
+        setPos({ top: r.bottom + 8, left, width });
+    }, []);
+    const close = useCallback(() => {
+        pinned.current = false;
+        setPos(null);
+    }, []);
+    const open = pos !== null;
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: PointerEvent) => {
+            const t = e.target as Node;
+            if (!btn.current?.contains(t) && !pop.current?.contains(t)) close();
+        };
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+        window.addEventListener("pointerdown", onDown);
+        window.addEventListener("keydown", onKey);
+        window.addEventListener("resize", place);
+        window.addEventListener("scroll", place, true);
+        return () => {
+            window.removeEventListener("pointerdown", onDown);
+            window.removeEventListener("keydown", onKey);
+            window.removeEventListener("resize", place);
+            window.removeEventListener("scroll", place, true);
+        };
+    }, [open, close, place]);
+    return (
+        <>
+            <button
+                ref={btn}
+                type="button"
+                aria-label={label}
+                aria-expanded={open}
+                onMouseEnter={place}
+                onMouseLeave={() => !pinned.current && setPos(null)}
+                onFocus={place}
+                onBlur={() => !pinned.current && setPos(null)}
+                onClick={() => {
+                    if (pinned.current) return close();
+                    pinned.current = true;
+                    place();
+                }}
+                className={`grid size-8 shrink-0 place-items-center rounded-chip transition-colors ${open ? "bg-soft text-text" : "text-muted hover:bg-soft hover:text-text"}`}
+            >
+                <Info size={16} />
+            </button>
+            {pos && (
+                <div ref={pop} role="tooltip" style={{ top: pos.top, left: pos.left, width: pos.width }} className="fixed z-[55] rounded-control border border-line bg-card p-3 text-[13px] leading-5 text-text shadow-pop">
+                    {children}
+                </div>
+            )}
+        </>
+    );
+}
 export function ErrorBox({ error, retry }: { error: string; retry?: () => void }) {
     return (
         <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">

@@ -624,6 +624,7 @@ export const handlers: Record<string, Handler> = {
             total: total.data().count,
             test: test.installs.size,
             latest: test.settings.latest,
+            releases: test.settings.releases,
             rows: snap.docs.map((d) => {
                 const { pushToken, deviceHash, uids, ...rest } = d.data();
                 return { id: d.id, push: !!pushToken, accounts: Array.isArray(uids) ? uids.length : 1, test: test.reasons.get(d.id) || "", ...(plain(rest) as object) };

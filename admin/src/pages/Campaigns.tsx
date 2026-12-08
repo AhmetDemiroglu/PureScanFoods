@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { fmtDate, fmtInt, fmtPct } from "../lib/format";
-import { Badge, Button, Notice, Stat, Tabs, useApi } from "../ui/kit";
+import { Badge, Button, InfoTip, Notice, Stat, Tabs, useApi } from "../ui/kit";
 import { RangePicker, useDayRange } from "../ui/range";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
@@ -58,6 +58,7 @@ export default function Campaigns() {
                 <>
                     <Tabs value={tab} onChange={setTab} items={[{ id: "campaigns", label: "Kampanyalar" }, { id: "links", label: "Bağlantı kaynakları" }]} />
                     <RangePicker value={range} onChange={setRange} />
+                    {tab === "links" && <InfoTip label="Bağlantı kaynağı nasıl ölçülür">Bir paylaşımın kaç kişi getirdiğini ölçmek için tanıtım bağlantısının sonuna etiket ekleyin: <span className="font-mono">purescan-foods.septimuslab.com/?c=INSTAGRAM</span>. Etiket harf, rakam, tire ve alt çizgiden oluşur, en çok 32 karakter. Ziyaret ve mağaza tıklaması bu etiketle sayılır. Tanıtım sayfası telefonda 3 saniye sonra mağazaya kendisi yönlendirir: bu yüzden oradaki mağaza tıklaması ziyaret sayısına yakın çıkar. Mağazadan sonraki kurulum adımı iOS'ta bağlantıya bağlanamaz.</InfoTip>}
                     <Button size="sm" variant="primary" className="ml-auto" onClick={() => setCreating(true)}><Plus size={15} /> <span className="hidden sm:inline">Yeni kampanya</span></Button>
                 </>
             }
@@ -74,9 +75,7 @@ export default function Campaigns() {
                 </>
             ) : (
                 <>
-                    <Notice>
-                        Bir paylaşımın kaç kişi getirdiğini ölçmek için tanıtım bağlantısının sonuna etiket ekleyin: <span className="font-mono">purescan-foods.septimuslab.com/?c=INSTAGRAM</span>. Etiket harf, rakam, tire ve alt çizgiden oluşur, en çok 32 karakter. Ziyaret ve mağaza tıklaması bu etiketle sayılır. Tanıtım sayfası telefonda 3 saniye sonra mağazaya kendisi yönlendirir: bu yüzden oradaki mağaza tıklaması ziyaret sayısına yakın çıkar. Mağazadan sonraki kurulum adımı iOS'ta bağlantıya bağlanamaz.
-                    </Notice>
+                    {!links.loading && !links.error && sources.length === 0 && <Notice>Bir paylaşımın kaç kişi getirdiğini ölçmek için tanıtım bağlantısının sonuna etiket ekleyin: <span className="font-mono">purescan-foods.septimuslab.com/?c=INSTAGRAM</span>. Etiket harf, rakam, tire ve alt çizgiden oluşur, en çok 32 karakter. Ziyaret ve mağaza tıklaması bu etiketle sayılır. Tanıtım sayfası telefonda 3 saniye sonra mağazaya kendisi yönlendirir: bu yüzden oradaki mağaza tıklaması ziyaret sayısına yakın çıkar. Mağazadan sonraki kurulum adımı iOS'ta bağlantıya bağlanamaz.</Notice>}
                     <DataTable columns={linkColumns} rows={sources} rowKey={(r) => r.key} loading={links.loading} error={links.error} retry={links.reload} empty="Bu aralıkta bağlantı ziyareti yok." />
                 </>
             )}

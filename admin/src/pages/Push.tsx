@@ -68,7 +68,7 @@ export default function Push() {
         <Page>
             {stats.error ? <ErrorBox error={stats.error} retry={stats.reload} /> : !stats.data ? <Spinner /> : (
                 <>
-                    {stats.data.tokens === 0 && <Notice tone="warning">Bildirim alabilecek cihaz henüz yok. Kullanıcılar 4.5.0 sürümünde onay ekranını görüp bildirimleri açtıkça burada birikir.</Notice>}
+                    {stats.data.tokens === 0 && <Notice tone="warning">Bildirim alabilecek cihaz henüz yok. Kullanıcılar onay ekranında bildirimleri açtıkça burada birikir.</Notice>}
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Stat label="Kampanya bildirimi ulaşacak" value={fmtInt(stats.data.reachMarketing || 0)} sub={`iOS ${fmtInt(stats.data.reachPlatform?.ios || 0)}, Android ${fmtInt(stats.data.reachPlatform?.android || 0)}. Sistem izni ve kampanya onayı açık.`} tone="primary" />
                         <Stat label="Hizmet bildirimi ulaşacak" value={fmtInt(stats.data.tokens)} sub={`Sistem izni açık cihaz. ${fmtInt(stats.data.installs)} kurulumun ${fmtPct(stats.data.tokens, stats.data.installs)} kadarı. ${fmtInt(stats.data.testInstalls || 0)} test cihazı sayılmadı.`} />

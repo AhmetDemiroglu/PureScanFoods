@@ -2,7 +2,7 @@ import { RefreshCw, History } from "lucide-react";
 import { api } from "../lib/firebase";
 import { fmtInt, fmtTry, fmtUsd } from "../lib/format";
 import { BarsChart, TrendChart } from "../ui/charts";
-import { Button, ErrorBox, Notice, Spinner, Stat, useAction, useApi, useUi } from "../ui/kit";
+import { Button, ErrorBox, InfoTip, Notice, Spinner, Stat, useAction, useApi, useUi } from "../ui/kit";
 import { RangePicker, useDayRange } from "../ui/range";
 import { Page } from "../ui/shell";
 
@@ -46,6 +46,9 @@ export default function Overview() {
                 <>
                     <RangePicker value={range} onChange={setRange} />
                     <Button size="sm" variant="ghost" onClick={rebuild} loading={busy === "rebuild"} title="Seçili aralığın günlük özetlerini yeniden hesapla"><History size={15} /> <span className="hidden lg:inline">Geçmişi hesapla</span></Button>
+                    <InfoTip label="Kullanıcı sayıları nasıl hesaplanır">
+                        Kullanıcı sayıları Firebase hesaplarından gelir. Her kurulum bir misafir hesabı açar, kayıt olan kişi ayrı bir hesap alır. Bu yüzden toplam, eşsiz kişi sayısından yüksektir. Eşsiz kişiye en yakın değerler "tarama yapan cihaz" ve "kurulum" sayılarıdır.
+                    </InfoTip>
                     <Button size="sm" className="ml-auto" onClick={() => void reload()} loading={loading && !!data}><RefreshCw size={15} /> <span className="hidden sm:inline">Yenile</span></Button>
                 </>
             }
@@ -73,9 +76,6 @@ export default function Overview() {
                         <TrendChart title="Maliyet ve gelir (USD)" data={chart} series={[{ key: "revenue", label: "Gelir", color: "var(--c-success)" }, { key: "cost", label: "Yapay zeka maliyeti", color: "var(--c-error)" }]} format={(v) => fmtUsd(v)} />
                         <BarsChart title="Yeni kurulum" note="4.4.0 ve sonraki sürümlerden gelir" data={chart} series={[{ key: "installs", label: "Kurulum" }]} />
                     </div>
-                    <Notice>
-                        Kullanıcı sayıları Firebase hesaplarından gelir: her kurulum bir misafir hesabı açar, kayıt olan kişi ayrı bir hesap alır. Bu yüzden toplam, eşsiz kişi sayısından yüksektir. Eşsiz kişiye en yakın değer "tarama yapan cihaz" ve 4.4.0 sonrası "kurulum" sayısıdır.
-                    </Notice>
                 </>
             )}
         </Page>

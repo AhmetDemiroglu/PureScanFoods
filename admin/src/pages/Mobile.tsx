@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/firebase";
 import { fmtDateTime } from "../lib/format";
-import { Button, Card, ErrorBox, Field, Input, Notice, Spinner, useAction, useApi, useUi } from "../ui/kit";
+import { Button, Card, ErrorBox, Field, InfoTip, Input, Notice, Spinner, useAction, useApi, useUi } from "../ui/kit";
 import { Page } from "../ui/shell";
 
 function VersionCard() {
@@ -93,10 +93,9 @@ function PricingCard() {
         if (res) void reload();
     };
     return (
-        <Card title="Yapay zeka fiyat tablosu" action={<Button size="sm" onClick={() => setRows([...rows, { name: "", inputPerM: "0", outputPerM: "0" }])}><Plus size={14} /> Model ekle</Button>} className="pb-4 xl:col-span-2">
+        <Card title="Yapay zeka fiyat tablosu" action={<div className="flex items-center gap-1"><InfoTip label="Fiyat tablosu nasıl kullanılır">Fiyatlar milyon token başına USD olarak girilir. Maliyet ekranı bu tabloyla hesaplar: geçmiş günler de yeni fiyatla yeniden hesaplanır. Görsel üreten modelde çıkış fiyatına görsel çıkış fiyatını yazın.</InfoTip><Button size="sm" onClick={() => setRows([...rows, { name: "", inputPerM: "0", outputPerM: "0" }])}><Plus size={14} /> Model ekle</Button></div>} className="pb-4 xl:col-span-2">
             {error ? <ErrorBox error={error} retry={reload} /> : !data ? <Spinner /> : (
                 <div className="space-y-3 px-5 pt-3">
-                    <Notice>Fiyatlar milyon token başına USD olarak girilir. Maliyet ekranı bu tabloyla hesaplar: geçmiş günler de yeni fiyatla yeniden hesaplanır. Görsel üreten modelde çıkış fiyatına görsel çıkış fiyatını yazın.</Notice>
                     <div className="space-y-2">
                         {rows.length === 0 && <p className="py-3 text-center text-[13px] text-muted">Model tanımlı değil.</p>}
                         {rows.map((r, i) => (

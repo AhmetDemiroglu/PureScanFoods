@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { api } from "../lib/firebase";
 import { fmtDay, fmtInt, fmtPct } from "../lib/format";
 import { BarsChart, ShareChart, TrendChart } from "../ui/charts";
-import { Button, ErrorBox, Notice, Spinner, Stat, useAction, useApi, useUi } from "../ui/kit";
+import { Button, ErrorBox, InfoTip, Notice, Spinner, Stat, useAction, useApi, useUi } from "../ui/kit";
 import { RangePicker, useDayRange } from "../ui/range";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
@@ -62,8 +62,6 @@ export default function Stores() {
     const andStore = sum((r) => r.andStore);
     const iosOurs = sum((r) => r.iosOurs);
     const andOurs = sum((r) => r.andOurs);
-    const otherOurs = sum((r) => r.otherOurs);
-    const guests = sum((r) => r.guests);
     const hasIos = rows.some((r) => r.iosStore !== null);
     const hasAnd = rows.some((r) => r.andStore !== null);
     const lastActive = [...rows].reverse().find((r) => r.andActive !== null)?.andActive ?? null;
@@ -94,6 +92,9 @@ export default function Stores() {
             filters={
                 <>
                     <RangePicker value={range} onChange={setRange} />
+                    <InfoTip label="Mağaza rakamları nasıl karşılaştırılır">
+                        Karşılaştırma ölçümüz "ilk taramasını yapan cihaz"dır: bir cihaz ilk taramasını ya da ilk Guru sohbetini yaptığı gün sayılır. Mağaza indirmeyi sayar, biz kullanımı sayarız. Aradaki fark, indirip hiç tarama yapmayanlardır. Misafir hesap sayısı kurulum sayısı değildir: uygulama her çıkışta yeni bir misafir hesap açar, mağaza inceleme cihazları da hesap açar. App Store günü Pasifik saatine, Google Play günü UTC'ye, bizim günümüz İstanbul saatine göredir. Tek günlük kayma olağandır, toplamlar daha güvenilirdir.
+                    </InfoTip>
                     <Button size="sm" className="ml-auto" onClick={sync} loading={busy === "sync"} title="Seçili aralığın mağaza rakamlarını yeniden çek"><RefreshCw size={15} /> <span className="hidden sm:inline">Mağaza rakamlarını çek</span></Button>
                 </>
             }
@@ -116,9 +117,6 @@ export default function Stores() {
                             ? <TrendChart title="Google Play: kurulum ve kaldırma" data={rows.filter((r) => r.andStore !== null).map((r) => ({ day: r.day, kurulum: r.andStore || 0, kaldirma: r.andUninstall || 0 }))} series={[{ key: "kurulum", label: "Kurulum", color: "var(--c-success)" }, { key: "kaldirma", label: "Kaldırma", color: "var(--c-error)" }]} />
                             : <ShareChart title="App Store: ülkeye göre ilk indirme" data={Object.entries(((data.stores || []) as any[]).reduce((acc: Record<string, number>, s) => { for (const [k, v] of Object.entries<number>(s.ios?.countries || {})) acc[k] = (acc[k] || 0) + v; return acc; }, {})).map(([name, value]) => ({ name, value }))} />}
                     </div>
-                    <Notice>
-                        Karşılaştırma ölçümüz "ilk taramasını yapan cihaz"dır: bir cihaz ilk taramasını ya da ilk Guru sohbetini yaptığı gün sayılır. Mağaza indirmeyi sayar, biz kullanımı sayarız: aradaki fark, indirip hiç tarama yapmayanlardır. Bu aralıkta {fmtInt(guests)} yeni misafir hesap açıldı, {fmtInt(iosOurs + andOurs + otherOurs)} cihaz ilk taramasını yaptı. Misafir hesap sayısı kurulum sayısı değildir: uygulama her çıkışta yeni bir misafir hesap açar, mağaza inceleme cihazları da hesap açar. App Store günü Pasifik saatine, Google Play günü UTC'ye, bizim günümüz İstanbul saatine göredir: tek günlük kayma olağandır, toplamlar daha güvenilirdir.
-                    </Notice>
                     <DataTable columns={columns} rows={[...rows].reverse()} rowKey={(r) => r.day} loading={loading} empty="Bu aralıkta kayıt yok." pageSize={31} />
                 </>
             )}
