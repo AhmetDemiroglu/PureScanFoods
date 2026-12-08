@@ -15,6 +15,7 @@
 		93530E053929906CAE0603F6 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD6CFE9A8213BD46E89C72B /* ExpoModulesProvider.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
+		A50F00022F0700000000A501 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A50F00012F0700000000A501 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +33,9 @@
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = PureScanFoods/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* PureScanFoods-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "PureScanFoods-Bridging-Header.h"; path = "PureScanFoods/PureScanFoods-Bridging-Header.h"; sourceTree = "<group>"; };
+		A50F00032F0700000000A501 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = PureScanFoods/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A50F00042F0700000000A501 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = PureScanFoods/tr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A50F00052F0700000000A501 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = PureScanFoods/es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,6 +61,7 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */,
 				4CA7D005E0286939457F9359 /* PrivacyInfo.xcprivacy */,
+				A50F00012F0700000000A501 /* InfoPlist.strings */,
 			);
 			name = PureScanFoods;
 			sourceTree = "<group>";
@@ -180,6 +185,8 @@
 			knownRegions = (
 				en,
 				Base,
+				tr,
+				es,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -201,6 +208,7 @@
 				0D6AE8E82FC57E3A00026295 /* GoogleService-Info.plist in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
 				35DFFCDCFE83AE3BAA3BE033 /* PrivacyInfo.xcprivacy in Resources */,
+				A50F00022F0700000000A501 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -383,6 +391,19 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXVariantGroup section */
+		A50F00012F0700000000A501 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A50F00032F0700000000A501 /* en */,
+				A50F00042F0700000000A501 /* tr */,
+				A50F00052F0700000000A501 /* es */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -391,7 +412,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PureScanFoods/PureScanFoods.entitlements;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = L56HGU8K3U;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
@@ -404,7 +425,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
+				MARKETING_VERSION = 4.5.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -428,7 +449,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PureScanFoods/PureScanFoods.entitlements;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEVELOPMENT_TEAM = L56HGU8K3U;
 				INFOPLIST_FILE = PureScanFoods/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
@@ -436,7 +457,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
+				MARKETING_VERSION = 4.5.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

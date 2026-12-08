@@ -59,6 +59,16 @@ export const initializeRevenueCat = async (uid?: string) => {
             if (__DEV__) console.log("[RevenueCat] INIT: Başarılı! (Misafir Kullanıcı)");
         }
         _isConfigured = true;
+
+        // Apple Ads: kurulumun hangi kampanya ve anahtar kelimeden geldiğini RevenueCat'e bildirir.
+        // AdServices belirteci izleme izni (ATT) gerektirmez. Hata verirse satın alma akışı etkilenmez.
+        if (Platform.OS === "ios") {
+            try {
+                await Purchases.enableAdServicesAttributionTokenCollection();
+            } catch (error) {
+                if (__DEV__) console.warn("[RevenueCat] AdServices belirteci açılamadı:", error);
+            }
+        }
     } catch (error) {
         if (__DEV__) console.error("[RevenueCat] INIT HATA:", error);
         _isConfigured = false;

@@ -361,9 +361,9 @@ export default function NutritionScreen() {
             <Ionicons name="leaf" size={19} color={colors.primary} />
           </View>
           <View style={styles.novaTitleArea}>
-            <Text style={styles.novaTitle}>{isTr ? def.nameTr : def.name}</Text>
+            <Text style={styles.novaTitle}>{isTr ? def.nameTr : isEs ? def.nameEs : def.name}</Text>
             <Text style={styles.novaShortDesc} numberOfLines={1}>
-              {isTr ? def.descriptionTr : def.description}
+              {isTr ? def.descriptionTr : isEs ? def.descriptionEs : def.description}
             </Text>
           </View>
           <Ionicons name={isDietExpanded ? "chevron-up" : "chevron-down"} size={20} color={colors.gray[400]} />
@@ -371,15 +371,15 @@ export default function NutritionScreen() {
 
         {isDietExpanded && (
           <View style={styles.novaExpandedContent}>
-            <Text style={styles.novaDescription}>{isTr ? def.descriptionTr : def.description}</Text>
+            <Text style={styles.novaDescription}>{isTr ? def.descriptionTr : isEs ? def.descriptionEs : def.description}</Text>
 
             <View style={styles.aiInfoBox}>
               <View style={styles.aiHeader}>
                 <Ionicons name="scan-circle" size={18} color={colors.secondary} />
-                <Text style={styles.aiTitle}>{isTr ? "Analiz Kapsamı" : "Analysis Scope"}</Text>
+                <Text style={styles.aiTitle}>{isTr ? "Analiz Kapsamı" : isEs ? "Alcance del análisis" : "Analysis Scope"}</Text>
               </View>
               <Text style={styles.aiText}>
-                {isTr ? def.aiExplanationTr : def.aiExplanation}
+                {isTr ? def.aiExplanationTr : isEs ? def.aiExplanationEs : def.aiExplanation}
               </Text>
             </View>
 
@@ -418,9 +418,9 @@ export default function NutritionScreen() {
               <Ionicons name="warning" size={17} color={colors.error} />
             </View>
             <View style={styles.novaTitleArea}>
-              <Text style={styles.novaTitle}>{isTr ? def!.nameTr : def!.name}</Text>
+              <Text style={styles.novaTitle}>{isTr ? def!.nameTr : isEs ? def!.nameEs : def!.name}</Text>
               <Text style={styles.novaShortDesc}>
-                {isTr ? def!.descriptionTr : def!.description}
+                {isTr ? def!.descriptionTr : isEs ? def!.descriptionEs : def!.description}
               </Text>
             </View>
           </View>
@@ -812,8 +812,8 @@ export default function NutritionScreen() {
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.optionTitle, isSelected && { color: colors.primary }]}>{isTr ? def.nameTr : def.name}</Text>
-                      <Text style={styles.optionDesc}>{isTr ? def.descriptionTr : def.description}</Text>
+                      <Text style={[styles.optionTitle, isSelected && { color: colors.primary }]}>{isTr ? def.nameTr : isEs ? def.nameEs : def.name}</Text>
+                      <Text style={styles.optionDesc}>{isTr ? def.descriptionTr : isEs ? def.descriptionEs : def.description}</Text>
                     </View>
                     {isSelected && <Ionicons name="checkmark-circle" size={24} color={colors.primary} />}
                   </TouchableOpacity>
@@ -859,8 +859,8 @@ export default function NutritionScreen() {
                     onPress={() => toggleAllergenSelection(item)}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.optionTitle, isSelected && { color: colors.error }]}>{isTr ? def.nameTr : def.name}</Text>
-                      <Text style={styles.optionDesc}>{isTr ? def.descriptionTr : def.description}</Text>
+                      <Text style={[styles.optionTitle, isSelected && { color: colors.error }]}>{isTr ? def.nameTr : isEs ? def.nameEs : def.name}</Text>
+                      <Text style={styles.optionDesc}>{isTr ? def.descriptionTr : isEs ? def.descriptionEs : def.description}</Text>
                     </View>
                     <Switch value={isSelected} onValueChange={() => toggleAllergenSelection(item)} trackColor={{ false: colors.gray[200], true: colors.error }} />
                   </TouchableOpacity>
@@ -905,7 +905,7 @@ export default function NutritionScreen() {
                     <Text style={styles.avatarHeroName}>{activeMember?.name}</Text>
                     <TouchableOpacity style={styles.randomButton} onPress={randomizeAvatar} activeOpacity={0.7}>
                       <MaterialCommunityIcons name="dice-5" size={16} color={colors.primary} />
-                      <Text style={styles.randomButtonText}>{isTr ? "Rastgele" : "Random"}</Text>
+                      <Text style={styles.randomButtonText}>{isTr ? "Rastgele" : isEs ? "Aleatorio" : "Random"}</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -921,7 +921,7 @@ export default function NutritionScreen() {
                         color={avatarTab === 'colors' ? '#FFF' : colors.gray[500]}
                       />
                       <Text style={[styles.segmentTabText, avatarTab === 'colors' && styles.segmentTabTextActive]}>
-                        {isTr ? "Renkler" : "Colors"}
+                        {isTr ? "Renkler" : isEs ? "Colores" : "Colors"}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -934,7 +934,7 @@ export default function NutritionScreen() {
                         color={avatarTab === 'icons' ? '#FFF' : colors.gray[500]}
                       />
                       <Text style={[styles.segmentTabText, avatarTab === 'icons' && styles.segmentTabTextActive]}>
-                        {isTr ? "İkonlar" : "Icons"}
+                        {isTr ? "İkonlar" : isEs ? "Iconos" : "Icons"}
                       </Text>
                     </TouchableOpacity>
                   </View>

@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "PureScan Foods, barkodları ve içindekiler listesini taramak için kameranı kullanır.";
+"NSPhotoLibraryUsageDescription" = "PureScan Foods, içindekiler etiketini analiz etmek için fotoğraflarına erişir.";
+"NSUserTrackingUsageDescription" = "PureScan Foods, sana daha ilgili reklamlar göstermek için cihaz tanımlayıcını kullanır. Tarama verilerin hiçbir zaman paylaşılmaz.";

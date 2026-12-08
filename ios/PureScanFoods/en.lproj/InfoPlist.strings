@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Allow PureScan Foods to access your camera to scan barcodes and ingredients.";
+"NSPhotoLibraryUsageDescription" = "Allow PureScan Foods to access your photos to analyze ingredient labels.";
+"NSUserTrackingUsageDescription" = "Allow PureScan Foods to use your device identifier to deliver more relevant ads. Your scan data is never shared.";

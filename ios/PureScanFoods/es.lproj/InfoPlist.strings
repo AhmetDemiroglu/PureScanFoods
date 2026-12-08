@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "PureScan Foods usa la cámara para escanear códigos de barras e ingredientes.";
+"NSPhotoLibraryUsageDescription" = "PureScan Foods accede a tus fotos para analizar las etiquetas de ingredientes.";
+"NSUserTrackingUsageDescription" = "PureScan Foods usa el identificador de tu dispositivo para mostrar anuncios más relevantes. Tus datos de escaneo nunca se comparten.";
