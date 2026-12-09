@@ -552,6 +552,8 @@
             "table_blocked_sub_many": "Sin estos valores no se puede calcular la puntuación",
             "replace_table": "Cambiar",
             "table_unreadable": "No se pudo leer la tabla nutricional. Inténtalo de nuevo con toda la tabla bien visible.",
+            "table_not_nutrition": "Esta tabla no tiene valores nutricionales como energía, grasas y azúcares. Si el envase tiene una tabla nutricional, haz una foto de esa.",
+            "table_supplement": "Este producto es un complemento alimenticio. Los complementos no se puntúan y no necesitan tabla nutricional.",
             "table_serving_unknown": "La tabla es por porción y no se leyó el tamaño de la porción. Incluye la columna por 100 g.",
             "table_inconsistent": "Los valores leídos no cuadran. Haz una foto más cercana y nítida de la tabla.",
             "table_error": "No se pudo procesar la tabla. Revisa tu conexión e inténtalo de nuevo.",

@@ -552,6 +552,8 @@
             "table_blocked_sub_many": "Bu değerler olmadan puan hesaplanamıyor",
             "replace_table": "Değiştir",
             "table_unreadable": "Besin tablosu okunamadı. Tablonun tamamı net görünecek şekilde yeniden dene.",
+            "table_not_nutrition": "Bu tabloda enerji, yağ ve şeker gibi besin değerleri yok. Pakette besin değerleri tablosu varsa onu çek.",
+            "table_supplement": "Bu ürün takviye edici gıda. Takviyeler puanlanmaz, besin tablosu gerekmez.",
             "table_serving_unknown": "Tablo porsiyon başına verilmiş ve porsiyon gramı okunamadı. 100 g sütunu görünecek şekilde çek.",
             "table_inconsistent": "Okunan değerler birbiriyle tutmuyor. Tabloyu daha yakından ve net çek.",
             "table_error": "Tablo işlenemedi. Bağlantını kontrol edip yeniden dene.",

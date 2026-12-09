@@ -445,7 +445,9 @@ export default function ProductResultScreen() {
             shareUrlRef.current = null; // sonuç değişti, eski bağlantı eski puanı gösterir
             // Tabloda olmayan değer varsa adı kadranın altındaki notta yazar; bu mesaj yalnız işlemin sonucunu söyler.
             // Zorunlu bir değerin tahmini de yoksa puan çıkmaz: "puan güncellendi" denmez.
-            if (nextDecision.product.score == null) setTableMessage({ text: t("results.hero.table_no_score"), ok: false });
+            // Çekilen kare ürünün takviye olduğunu gösterdiyse puan kalkar: "puan güncellendi" ya da "değer eksik" denmez.
+            if (nextDecision.product.kind === "supplement") setTableMessage({ text: t("results.hero.table_supplement"), ok: true });
+            else if (nextDecision.product.score == null) setTableMessage({ text: t("results.hero.table_no_score"), ok: false });
             else setTableMessage({ text: t(replacing ? "results.hero.table_replaced" : "results.hero.table_added"), ok: true });
             setTableRev((r) => r + 1);
         } catch (e) {

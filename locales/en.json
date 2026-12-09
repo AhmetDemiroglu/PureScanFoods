@@ -552,6 +552,8 @@
             "table_blocked_sub_many": "The score cannot be calculated without these values",
             "replace_table": "Replace",
             "table_unreadable": "The nutrition table could not be read. Try again with the whole table clearly visible.",
+            "table_not_nutrition": "This table has no nutrition values such as energy, fat and sugar. If the package has a nutrition table, take a photo of that one.",
+            "table_supplement": "This product is a food supplement. Supplements are not scored and need no nutrition table.",
             "table_serving_unknown": "The table is per serving and the serving size could not be read. Include the per 100 g column.",
             "table_inconsistent": "The values read do not add up. Take a closer, sharper photo of the table.",
             "table_error": "The table could not be processed. Check your connection and try again.",

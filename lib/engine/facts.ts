@@ -214,17 +214,41 @@ const NUTRITION_NOTES: QualityNote[] = ["nutrition_missing", "nutrition_estimate
 
 export type TableApplyResult =
     | { ok: true; facts: ProductFacts }
-    | { ok: false; reason: "unreadable" | "serving_unknown" | "inconsistent" };
+    | { ok: false; reason: "unreadable" | "not_nutrition" | "serving_unknown" | "inconsistent" };
+
+const MAX_LABEL_HEADINGS = 60;
+
+/**
+ * Tablo fotoğrafındaki basılı başlıklar ürünün başlıklarına eklenir ve takviye kararı yeniden verilir.
+ * Ürün bu başlıklarla takviye oluyorsa yeni facts döner, olmuyorsa null. Elle verilmiş karar (override) değişmez.
+ */
+function supplementFromTablePhoto(f: ProductFacts, nf: any): ProductFacts | null {
+    if (f.supplement?.is || f.supplement?.source === "override") return null;
+    const added = arr(nf?.headings).map((h) => str(h).trim().slice(0, 200)).filter(Boolean).slice(0, 30);
+    if (!added.length) return null;
+    const base = f.label || { names: [], headings: [], offTags: [] };
+    const label = { ...base, headings: uniq([...base.headings, ...added]).slice(0, MAX_LABEL_HEADINGS) };
+    const supplement = detectSupplement({ ...f, statements: f.statements || { contains: [], mayContain: [], raw: [] }, label });
+    return supplement.is ? { ...f, label, supplement } : null;
+}
 
 /**
  * Kullanıcının sonradan çektiği besin tablosunu AYNI sonuca işler: içerikler, beyanlar ve NOVA değişmez, yalnız besin
  * değerleri ölçülmüş olur. Tablo okunamadıysa, porsiyon tabanlı olup gramı bilinmiyorsa ya da değerler birbiriyle
- * tutarsızsa sonuç değişmez ve nedeni döner. `nf` analiz şemasındaki `nutrition_facts` biçimindedir.
+ * tutarsızsa sonuç değişmez ve nedeni döner. `nf` analiz şemasındaki `nutrition_facts` biçimindedir; tablo okuyucu
+ * buna `headings` (karedeki basılı başlıklar) ve `other_table` (tablo var ama besin tablosu değil) alanlarını ekler.
+ *
+ * Çekilen kare ürünün takviye olduğunu gösteriyorsa (yasal ad ya da etken madde tablosu + doz) ürün takviyeye döner:
+ * takviyenin besin tablosu olmaz, kullanıcı tabloyu tekrar tekrar çekmek zorunda kalmaz (2026-12-09 geri bildirimi).
+ * Tablo okunuyor ama besin değeri taşımıyorsa neden "not_nutrition" olur, "okunamadı" denmez.
  */
 export function applyNutritionTable(f: ProductFacts, nf: any): TableApplyResult {
-    if (!nf || typeof nf !== "object" || nf.table_visible === false) return { ok: false, reason: "unreadable" };
+    if (!nf || typeof nf !== "object") return { ok: false, reason: "unreadable" };
+    const asSupplement = supplementFromTablePhoto(f, nf);
+    if (asSupplement) return { ok: true, facts: asSupplement };
     const table = readAiTable(nf);
-    if (Object.values(table).filter((v) => v != null).length < 3) return { ok: false, reason: "unreadable" };
+    const tooFew = Object.values(table).filter((v) => v != null).length < 3;
+    if (nf.table_visible === false || tooFew) return { ok: false, reason: nf.other_table === true ? "not_nutrition" : "unreadable" };
 
     const servingLabel = str(nf.serving_size) || f.nutrition.servingLabel;
     const servingGrams = nonNeg(nf.serving_grams) ?? parseServingGrams(nf.serving_size) ?? f.nutrition.servingGrams;

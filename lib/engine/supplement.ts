@@ -56,11 +56,30 @@ const DRUG_MARKERS = [
     "yardimci madde", "yardimci maddeler", "kullanma talimati", "recete ile satilir", "receteye tabi", "film tablet",
     "film kapli tablet", "excipients", "excipientes", "prescription only", "patient information leaflet",
 ];
-/** Doz birimi: basılı başlıkta (ör. "Miktar (1 Kapsül)", "1 Saşedeki Miktar", "Miktarı (1 Damla)"). */
+/** Doz birimi: basılı başlıkta (ör. "Miktar (1 Kapsül)", "1 Saşedeki Miktar", "Miktarı (1 Damla)"). Sıvı doz için `isLiquidDose`. */
 const DOSE_UNIT_TERMS = [
     "kapsul", "kapsulde", "tablet", "tablette", "damla", "damlada", "olcek", "sase", "sasede", "sasedeki",
     "jel form", "softgel", "capsule", "tablets", "drops", "sachet", "capsula", "comprimido", "gotas",
 ];
+
+/**
+ * Sıvı doz: başlıkta 100 ml'den küçük hacim ("5 ml", "10 ml'de", "1 tatlı kaşığındaki (5 ml)"). Şurup ve damla
+ * etiketinde doz sütunu çoğu zaman yalnız hacimle basılır (2026-12-09 geri bildirimi: "ETKEN MADDE İÇERİKLERİ" + "5 ml").
+ * 100 ml ve üstü gıda tablosunun tabanı ya da ambalaj hacmidir, doz sayılmaz: başlıkta böyle bir hacim de geçiyorsa
+ * ("100 ml / 30 ml") başlık sayılmaz. Net miktar satırı ("Net: 20 ml") da doz değildir.
+ */
+const LIQUID_DOSE_BELOW_ML = 100;
+const VOLUME_RE = /(?:^|[^\p{L}\p{N}.,])(\d{1,4}(?:[.,]\d+)?)\s?ml(?![\p{L}\p{N}])/gu;
+export function isLiquidDose(heading: string): boolean {
+    const text = fold(heading);
+    if (hasTerm(text, "net")) return false;
+    const volumes = Array.from(text.matchAll(VOLUME_RE), (m) => {
+        // "1.500 ml" binliktir, "2,5 ml" ondalıktır.
+        const raw = m[1];
+        return /^\d{1,3}[.,]\d{3}$/.test(raw) ? Number(raw.replace(/[.,]/, "")) : Number(raw.replace(",", "."));
+    });
+    return volumes.length > 0 && volumes.every((v) => v > 0 && v < LIQUID_DOSE_BELOW_ML);
+}
 
 /** OFF kategorileri: yalnız ikinci işaret sayılır (TR'de nadir, ad bilgisi ayrıca doğrulanmadı). */
 export const OFF_SUPPLEMENT_TAGS = ["en:dietary-supplements", "en:food-supplements"];
@@ -120,10 +139,10 @@ export function detectSupplement(f: Pick<ProductFacts, "ingredients" | "fullText
             return { is: true, evidence: [shell.name, String(second).trim().slice(0, 120)], source: "signals" };
         }
     }
-    // 3. İki işaret birlikte, basılı başlıklarda: etken madde tablosu VE doz birimi.
+    // 3. İki işaret birlikte, basılı başlıklarda: etken madde tablosu VE doz birimi (katı biçimde birim adı, sıvıda küçük hacim).
     const headingWith = (terms: readonly string[]) => label.headings.find((h) => firstHit(fold(h), terms));
     const activeHeading = headingWith(ACTIVE_TABLE_TERMS);
-    const unitHeading = headingWith(DOSE_UNIT_TERMS);
+    const unitHeading = headingWith(DOSE_UNIT_TERMS) ?? label.headings.find(isLiquidDose);
     if (activeHeading && unitHeading) {
         return { is: true, evidence: [activeHeading.trim().slice(0, 120), unitHeading.trim().slice(0, 120)], source: "signals" };
     }
