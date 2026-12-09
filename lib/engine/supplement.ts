@@ -55,6 +55,9 @@ const ACTIVE_TABLE_TERMS = [
 const DRUG_MARKERS = [
     "yardimci madde", "yardimci maddeler", "kullanma talimati", "recete ile satilir", "receteye tabi", "film tablet",
     "film kapli tablet", "excipients", "excipientes", "prescription only", "patient information leaflet",
+    // ABD reçetesiz ilaç etiketi: "Drug Facts" başlığı ve "Inactive ingredients". Takviyede "Supplement Facts" ve
+    // "Other ingredients" basılır; yasal ad yolu ilaç denetiminden önce çalıştığı için gerçek takviye etkilenmez.
+    "drug facts", "inactive ingredient", "inactive ingredients",
 ];
 /** Doz birimi: basılı başlıkta (ör. "Miktar (1 Kapsül)", "1 Saşedeki Miktar", "Miktarı (1 Damla)"). Sıvı doz için `isLiquidDose`. */
 const DOSE_UNIT_TERMS = [
