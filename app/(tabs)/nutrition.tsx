@@ -24,14 +24,10 @@ import {
   getAllergenDefinition,
   ALLERGEN_DEFINITIONS
 } from "../../lib/allergens";
-import {
-  useUser,
-  FamilyRole,
-  AVATAR_COLORS,
-  AVATAR_ICONS,
-  AVATAR_COLOR_CATEGORIES,
-  AVATAR_ICON_CATEGORIES
-} from "../../context/UserContext";
+import { useUser, FamilyRole } from "../../context/UserContext";
+import Avatar from "../../components/ui/Avatar";
+import AvatarPickerSheet, { AvatarChoice } from "../../components/profile/AvatarPickerSheet";
+import { legacyColorFor, randomAvatarId } from "../../lib/avatars";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "../../context/AuthContext";
 import LimitWarningModal from "../../components/ui/LimitWarningModal";
@@ -46,15 +42,12 @@ import { FONT_SCALE_CAP, Radii, shadow } from "../../constants/design";
 import PageHeader from "../../components/ui/PageHeader";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
-const getSafeIcon = (iconName: string): any => iconName === "person" ? "account" : iconName;
-
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager) {
   if (UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
   }
 }
 
-type AvatarIconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
 export default function NutritionScreen() {
   // isPremium: AuthContext'in birleşik değeri (profil + RevenueCat), ayarlarla aynı kaynak.
@@ -137,15 +130,13 @@ export default function NutritionScreen() {
 
   const [tempName, setTempName] = useState("");
   const [tempRole, setTempRole] = useState<FamilyRole>("child");
-  const [tempColor, setTempColor] = useState(colors.primary);
-  const [tempIcon, setTempIcon] = useState<string>("account");
+  // Aile penceresindeki geçici profil resmi: Kaydet'e basılana kadar kayda yazılmaz.
+  const [tempAvatarId, setTempAvatarId] = useState<string | null>(null);
+  const [tempAvatarTone, setTempAvatarTone] = useState<string | null>(null);
+  const [showTempAvatarPicker, setShowTempAvatarPicker] = useState(false);
   const [tempLifeStage, setTempLifeStage] = useState<LifeStageType>("ADULT");
 
   const [isDietExpanded, setIsDietExpanded] = useState(false);
-
-  const [avatarTab, setAvatarTab] = useState<'colors' | 'icons'>('colors');
-  const [colorCategory, setColorCategory] = useState<string>('blue');
-  const [iconCategory, setIconCategory] = useState<string>('animals');
 
   // Modallar UI State
   const [showFamilyModal, setShowFamilyModal] = useState(false);
@@ -186,12 +177,13 @@ export default function NutritionScreen() {
   const userAllergens = activeData.allergens;
 
   // --- AVATAR HELPERS ---
-  const getFilteredColors = () => {
-    return AVATAR_COLOR_CATEGORIES[colorCategory as keyof typeof AVATAR_COLOR_CATEGORIES]?.colors || [];
-  };
-
-  const getFilteredIcons = () => {
-    return AVATAR_ICON_CATEGORIES[iconCategory]?.icons || [];
+  // Seçim kayda yazılırken eski sürümlerin okuduğu color alanı da tonla uyumlu tutulur.
+  const applyAvatar = (id: string, choice: AvatarChoice) => {
+    updateMemberInfo(id, {
+      avatarId: choice.avatarId,
+      avatarTone: choice.avatarTone,
+      color: legacyColorFor(choice.avatarId, choice.avatarTone),
+    });
   };
 
   const openAddModal = () => {
@@ -202,8 +194,9 @@ export default function NutritionScreen() {
     setEditingMemberId(null);
     setTempName("");
     setTempRole("child");
-    setTempColor(AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)]);
-    setTempIcon("account");
+    // Yeni üye ailede kullanılmayan bir karakterle başlar; kaydetmeden önce değiştirilebilir.
+    setTempAvatarId(randomAvatarId(familyMembers.map(m => m.avatarId)));
+    setTempAvatarTone(null);
     setTempLifeStage("CHILD_3_12");
     setShowFamilyModal(true);
   };
@@ -213,8 +206,8 @@ export default function NutritionScreen() {
     setEditingMemberId(member.id);
     setTempName(member.name);
     setTempRole(member.role);
-    setTempColor(member.color);
-    setTempIcon(member.avatarIcon);
+    setTempAvatarId(member.avatarId ?? null);
+    setTempAvatarTone(member.avatarTone ?? null);
     setTempLifeStage(member.lifeStage || "ADULT");
     setShowFamilyModal(true);
   };
@@ -234,12 +227,14 @@ export default function NutritionScreen() {
       updateMemberInfo(editingMemberId, {
         name: tempName,
         role: tempRole,
-        color: tempColor,
-        avatarIcon: tempIcon,
-        lifeStage: tempLifeStage
+        lifeStage: tempLifeStage,
+        // Karakter seçilmediyse (eski kayıt) alanlara dokunulmaz.
+        ...(tempAvatarId
+          ? { avatarId: tempAvatarId, avatarTone: tempAvatarTone, color: legacyColorFor(tempAvatarId, tempAvatarTone) }
+          : {}),
       });
     } else {
-      contextAddMember(tempName, tempRole, tempIcon, tempColor, tempLifeStage);
+      contextAddMember(tempName, tempRole, tempLifeStage, { avatarId: tempAvatarId, avatarTone: tempAvatarTone });
     }
 
     setShowFamilyModal(false);
@@ -252,50 +247,14 @@ export default function NutritionScreen() {
     }
   };
 
-  const openAvatarSelectorForEdit = () => {
-    setShowFamilyModal(false);
-
-    if (editingMemberId) {
-      setEditingAvatarId(editingMemberId);
-      setShowAvatarModal(true);
-    } else {
-      return;
-    }
-  };
-
-  const handleColorSelect = (color: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (editingAvatarId) {
-      const activeMember = familyMembers.find(m => m.id === editingAvatarId);
-      updateMemberAvatar(editingAvatarId, color, activeMember?.avatarIcon || "account");
-    }
-  };
-
-  const handleIconSelect = (icon: AvatarIconName) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (editingAvatarId) {
-      const activeMember = familyMembers.find(m => m.id === editingAvatarId);
-      updateMemberAvatar(editingAvatarId, activeMember?.color || colors.primary, icon);
-    }
-  };
-
-  const randomizeAvatar = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (editingAvatarId) {
-      const randomColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-      const randomIcon = AVATAR_ICONS[Math.floor(Math.random() * AVATAR_ICONS.length)];
-      updateMemberAvatar(editingAvatarId, randomColor, randomIcon);
-    }
-  };
-
   // --- HANDLERS ---
   const handleNameChange = (text: string) => {
     updateMemberInfo("main_user", { name: text });
   };
 
-  const updateMemberAvatar = (id: string, color: string, icon: any) => {
-    updateMemberInfo(id, { color, avatarIcon: icon });
-  };
+  React.useEffect(() => {
+    if (!showFamilyModal) setShowTempAvatarPicker(false);
+  }, [showFamilyModal]);
 
   const openAvatarSelector = (id: string) => {
     setEditingAvatarId(id);
@@ -447,10 +406,13 @@ export default function NutritionScreen() {
           return (
             <>
               <TouchableOpacity
-                style={[styles.avatarBox, { backgroundColor: mainUser?.color }]}
+                style={styles.avatarBox}
                 onPress={() => openAvatarSelector(mainUser.id)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={t("nutrition.avatar.title")}
               >
-                <MaterialCommunityIcons name={(mainUser?.avatarIcon as AvatarIconName) || "account"} size={24} color="#FFF" />
+                <Avatar avatarId={mainUser?.avatarId} tone={mainUser?.avatarTone} seed={mainUser?.id} size={44} />
 
                 {/* Show star badge only for Premium */}
                 {isPremium && (
@@ -513,9 +475,7 @@ export default function NutritionScreen() {
                   delayLongPress={400}
                   activeOpacity={0.85}
                 >
-                  <View style={[styles.memberAvatar, { backgroundColor: member.color }, isActive && styles.memberAvatarActive]}>
-                    <MaterialCommunityIcons name={member.avatarIcon as AvatarIconName} size={22} color="#FFF" />
-                  </View>
+                  <Avatar avatarId={member.avatarId} tone={member.avatarTone} seed={member.id} size={50} style={styles.memberAvatar} />
                   <Text style={[styles.memberName, isActive && { color: colors.primary }]} numberOfLines={1}>
                     {member.name}
                   </Text>
@@ -615,21 +575,17 @@ export default function NutritionScreen() {
               <View style={styles.avatarSection}>
                 <TouchableOpacity
                   style={styles.avatarEditContainer}
-                  onPress={editingMemberId ? openAvatarSelectorForEdit : undefined}
+                  onPress={() => setShowTempAvatarPicker(true)}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("nutrition.avatar.title")}
                 >
-                  <View style={[styles.avatarDisplayBig, { backgroundColor: tempColor }]}>
-                    <MaterialCommunityIcons name={getSafeIcon(tempIcon) as any} size={40} color="#FFF" />
+                  <Avatar avatarId={tempAvatarId} tone={tempAvatarTone} seed={editingMemberId} size={84} />
+                  <View style={styles.avatarEditBadge}>
+                    <Ionicons name="brush" size={12} color="#FFF" />
                   </View>
-                  {!!editingMemberId && (
-                    <View style={styles.avatarEditBadge}>
-                      <Ionicons name="camera" size={12} color="#FFF" />
-                    </View>
-                  )}
                 </TouchableOpacity>
-                {!editingMemberId && (
-                  <Text style={styles.avatarHintText}>{t("nutrition.family.avatarHint", "Avatar oluşturulduktan sonra düzenlenebilir")}</Text>
-                )}
+                <Text style={styles.avatarHintText}>{t("nutrition.family.avatarHint")}</Text>
               </View>
 
               {/* INPUT: NAME */}
@@ -759,6 +715,21 @@ export default function NutritionScreen() {
             </SafeAreaView>
 
           </Animated.View>
+
+          {/* Seçici aile penceresinin İÇİNDE açılır: pencere kapanmaz, yazılan ad kaybolmaz. */}
+          <AvatarPickerSheet
+            visible={showTempAvatarPicker}
+            onClose={() => setShowTempAvatarPicker(false)}
+            name={tempName}
+            avatarId={tempAvatarId}
+            tone={tempAvatarTone}
+            seed={editingMemberId}
+            taken={familyMembers.filter(m => m.id !== editingMemberId).map(m => m.avatarId)}
+            onChange={(choice) => {
+              setTempAvatarId(choice.avatarId);
+              setTempAvatarTone(choice.avatarTone);
+            }}
+          />
         </View>
       </Modal>
 
@@ -871,187 +842,23 @@ export default function NutritionScreen() {
         </View>
       </Modal >
 
-      {/* 4. AVATAR BUILDER MODAL (NEW) */}
-      < Modal visible={showAvatarModal} transparent animationType="fade" onRequestClose={() => setShowAvatarModal(false)
-      }>
-        <View style={styles.modalOverlay}>
-          <Pressable style={styles.modalDismiss} onPress={() => setShowAvatarModal(false)} />
+      {/* 4. PROFİL RESMİ SEÇİCİ: profil kartındaki resme dokununca açılır, seçim anında kaydedilir. */}
+      {(() => {
+        const activeMember = editingAvatarId ? familyMembers.find(m => m.id === editingAvatarId) : null;
+        return (
+          <AvatarPickerSheet
+            visible={showAvatarModal}
+            onClose={() => setShowAvatarModal(false)}
+            name={activeMember?.name}
+            avatarId={activeMember?.avatarId}
+            tone={activeMember?.avatarTone}
+            seed={activeMember?.id}
+            taken={familyMembers.filter(m => m.id !== editingAvatarId).map(m => m.avatarId)}
+            onChange={(choice) => editingAvatarId && applyAvatar(editingAvatarId, choice)}
+          />
+        );
+      })()}
 
-          <Animated.View
-            style={[
-              styles.avatarSheet,
-              { paddingBottom: insets.bottom + 12 },
-              { transform: [{ translateY: panY }] }
-            ]}
-          >
-            {/* Handle */}
-            <View {...panResponder.panHandlers} style={{ paddingBottom: 8 }}>
-              <View style={styles.avatarSheetHandle} />
-            </View>
-
-            {/* Header with Hero Avatar */}
-            {(() => {
-              const activeMember = editingAvatarId ? familyMembers.find(m => m.id === editingAvatarId) : null;
-              const activeColor = activeMember?.color || colors.primary;
-              const activeIcon = (activeMember?.avatarIcon || "account") as AvatarIconName;
-
-              return (
-                <>
-                  {/* Hero Section */}
-                  <View style={styles.avatarHeroSection}>
-                    <View style={[styles.avatarHeroCircle, { backgroundColor: activeColor }]}>
-                      <MaterialCommunityIcons name={activeIcon} size={44} color="#FFF" />
-                    </View>
-                    <Text style={styles.avatarHeroName}>{activeMember?.name}</Text>
-                    <TouchableOpacity style={styles.randomButton} onPress={randomizeAvatar} activeOpacity={0.7}>
-                      <MaterialCommunityIcons name="dice-5" size={16} color={colors.primary} />
-                      <Text style={styles.randomButtonText}>{isTr ? "Rastgele" : isEs ? "Aleatorio" : "Random"}</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Segmented Tab */}
-                  <View style={styles.segmentedControl}>
-                    <TouchableOpacity
-                      style={[styles.segmentTab, avatarTab === 'colors' && styles.segmentTabActive]}
-                      onPress={() => setAvatarTab('colors')}
-                    >
-                      <MaterialCommunityIcons
-                        name="palette"
-                        size={16}
-                        color={avatarTab === 'colors' ? '#FFF' : colors.gray[500]}
-                      />
-                      <Text style={[styles.segmentTabText, avatarTab === 'colors' && styles.segmentTabTextActive]}>
-                        {isTr ? "Renkler" : isEs ? "Colores" : "Colors"}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.segmentTab, avatarTab === 'icons' && styles.segmentTabActive]}
-                      onPress={() => setAvatarTab('icons')}
-                    >
-                      <MaterialCommunityIcons
-                        name="emoticon-outline"
-                        size={16}
-                        color={avatarTab === 'icons' ? '#FFF' : colors.gray[500]}
-                      />
-                      <Text style={[styles.segmentTabText, avatarTab === 'icons' && styles.segmentTabTextActive]}>
-                        {isTr ? "İkonlar" : isEs ? "Iconos" : "Icons"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Content Area */}
-                  <View style={styles.avatarContentArea}>
-                    {avatarTab === 'colors' ? (
-                      <View style={styles.colorTabContent}>
-                        {/* Color Category Chips */}
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.categoryChipsContainer}
-                        >
-                          {Object.entries(AVATAR_COLOR_CATEGORIES).map(([key, cat]) => (
-                            <TouchableOpacity
-                              key={key}
-                              style={[styles.categoryChip, colorCategory === key && styles.categoryChipActive]}
-                              onPress={() => setColorCategory(key)}
-                            >
-                              <View style={[styles.categoryChipDot, { backgroundColor: cat.colors[4] }]} />
-                              <Text style={[styles.categoryChipText, colorCategory === key && styles.categoryChipTextActive]}>
-                                {isTr ? cat.labelTr : cat.labelEn}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-
-                        {/* Color Grid */}
-                        <View style={styles.colorGrid}>
-                          {getFilteredColors().map(color => {
-                            const isSelected = activeColor === color;
-                            return (
-                              <TouchableOpacity
-                                key={color}
-                                style={[
-                                  styles.colorItem,
-                                  { backgroundColor: color },
-                                  isSelected && styles.colorItemSelected
-                                ]}
-                                onPress={() => handleColorSelect(color)}
-                                activeOpacity={0.8}
-                              >
-                                {isSelected && (
-                                  <View style={styles.colorCheckmark}>
-                                    <Ionicons name="checkmark" size={14} color="#FFF" />
-                                  </View>
-                                )}
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    ) : (
-                      <>
-                        {/* Icon Category Chips */}
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.categoryChipsContainer}
-                        >
-                          {Object.entries(AVATAR_ICON_CATEGORIES).map(([key, cat]) => (
-                            <TouchableOpacity
-                              key={key}
-                              style={[styles.categoryChip, iconCategory === key && styles.categoryChipActive]}
-                              onPress={() => setIconCategory(key)}
-                            >
-                              <MaterialCommunityIcons
-                                name={cat.icons[0]}
-                                size={14}
-                                color={iconCategory === key ? '#FFF' : colors.gray[500]}
-                              />
-                              <Text style={[styles.categoryChipText, iconCategory === key && styles.categoryChipTextActive]}>
-                                {isTr ? cat.labelTr : cat.labelEn}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-
-                        {/* Icon Grid */}
-                        <FlatList
-                          data={getFilteredIcons()}
-                          keyExtractor={(item) => item}
-                          numColumns={5}
-                          showsVerticalScrollIndicator={false}
-                          contentContainerStyle={styles.iconGridContainer}
-                          columnWrapperStyle={styles.iconGridRow}
-                          renderItem={({ item }) => {
-                            const isSelected = activeIcon === item;
-                            return (
-                              <TouchableOpacity
-                                style={[
-                                  styles.iconItem,
-                                  isSelected && { backgroundColor: activeColor + '20', borderColor: activeColor }
-                                ]}
-                                onPress={() => handleIconSelect(item)}
-                                activeOpacity={0.7}
-                              >
-                                <MaterialCommunityIcons
-                                  name={item}
-                                  size={24}
-                                  color={isSelected ? activeColor : colors.gray[600]}
-                                />
-                              </TouchableOpacity>
-                            );
-                          }}
-                        />
-                      </>
-                    )}
-                  </View>
-                </>
-              );
-            })()}
-          </Animated.View>
-        </View>
-      </Modal >
-      
       <LimitWarningModal
         visible={showLimitModal}
         onClose={() => setShowLimitModal(false)}
@@ -1084,7 +891,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   headerTitle: { fontSize: 22, fontWeight: "800", color: "#FFF" },
   headerSubtitle: { fontSize: 13, color: "rgba(255,255,255,0.8)", marginTop: 2 },
   profileContainer: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.16)", padding: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.32)" },
-  avatarBox: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 12 },
+  avatarBox: { width: 44, height: 44, marginRight: 12 },
   premiumBadge: { position: "absolute", bottom: -2, right: -2, backgroundColor: "#F59E0B", width: 16, height: 16, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.card },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   profileName: { fontSize: 16, fontWeight: "700", color: "#FFF" },
@@ -1126,8 +933,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     borderWidth: 1.5,
     backgroundColor: isDark ? "rgba(255,139,61,0.12)" : "#FFF6EE",
   },
-  memberAvatar: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  memberAvatarActive: { borderWidth: 2, borderColor: colors.card },
+  // Üst boşluk taşan yaprak ve şapka içindir: karakter kartın içinde kalır.
+  memberAvatar: { marginTop: 8, marginBottom: 8 },
   memberName: { fontSize: 13.5, fontWeight: '600', color: colors.text, textAlign: 'center', alignSelf: 'stretch' },
   memberRole: { fontSize: 11, color: colors.textMuted, marginTop: 1, textAlign: 'center', alignSelf: 'stretch' },
   activeIndicator: { position: 'absolute', top: 8, right: 8, backgroundColor: colors.primary, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.card },
@@ -1227,245 +1034,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   saveButton: { backgroundColor: colors.primary, padding: 16, borderRadius: 16, alignItems: 'center', marginTop: 32, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8 },
   saveButtonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
 
-  // AVATAR SELECTOR STYLES
-  modalPreviewContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    backgroundColor: colors.gray[100],
-    padding: 12,
-    borderRadius: 12
-  },
-  previewAvatarCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12
-  },
-  previewTitleText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.gray[800]
-  },
-  previewSubtitleText: {
-    fontSize: 12,
-    color: colors.gray[500]
-  },
-  colorListContainer: {
-    gap: 8,
-    paddingRight: 16
-  },
-  colorCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0
-  },
-  iconGridColumnWrapper: {
-    gap: 8
-  },
-  iconBox: {
-    flex: 1,
-    aspectRatio: 1,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    maxWidth: '16%',
-    borderWidth: 1,
-    borderColor: 'transparent'
-  },
-  // AVATAR MODAL STYLES
-  avatarSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    height: '65%',
-    maxHeight: '65%',
-  },
-  avatarSheetHandle: {
-    width: 36,
-    height: 4,
-    backgroundColor: colors.gray[300],
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 12,
-  },
-  avatarHeroSection: {
-    alignItems: 'center',
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.gray[100],
-  },
-  avatarHeroCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  avatarHeroName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 8,
-  },
-  randomButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    backgroundColor: colors.primary + '10',
-    borderRadius: 16,
-  },
-  randomButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    backgroundColor: colors.gray[100],
-    borderRadius: 10,
-    padding: 3,
-  },
-  segmentTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  segmentTabActive: {
-    backgroundColor: colors.primary,
-  },
-  segmentTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.gray[500],
-  },
-  segmentTabTextActive: {
-    color: colors.white,
-  },
-  avatarContentArea: {
-    flex: 1,
-    paddingTop: 12,
-  },
-  colorTabContent: {
-    flex: 0,
-  },
-  categoryChipsContainer: {
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 10,
-    height: 32,
-  },
-  categoryChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 32,
-    paddingHorizontal: 10,
-    backgroundColor: colors.gray[100],
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  categoryChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  categoryChipDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  categoryChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.gray[600],
-    lineHeight: 14,
-  },
-  categoryChipTextActive: {
-    color: colors.white,
-  },
-  colorGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  colorItem: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  colorItemSelected: {
-    borderWidth: 3,
-    borderColor: colors.white,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  colorCheckmark: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconGridContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
-  iconGridRow: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  iconItem: {
-    flex: 1,
-    aspectRatio: 1,
-    maxWidth: '18.5%',
-    borderRadius: 12,
-    backgroundColor: colors.gray[100],
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  editBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: colors.secondary,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.card
-  },
+  // Aile penceresi başlığı
   headerDraggableArea: {
     paddingBottom: 10,
     backgroundColor: colors.card,
@@ -1488,22 +1057,12 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   // Avatar Section
   avatarSection: {
     alignItems: 'center',
+    // Üst boşluk taşan parçalar içindir: kaydırma kabı yaprağı kesmez.
+    paddingTop: 26,
     marginBottom: 20,
   },
   avatarEditContainer: {
     position: 'relative',
-  },
-  avatarDisplayBig: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
   },
   avatarEditBadge: {
     position: 'absolute',

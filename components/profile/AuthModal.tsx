@@ -248,8 +248,8 @@ export default function AuthModal({ visible, onClose }: AuthModalProps) {
                 <ProfileHeader
                     name={userProfile?.displayName || user?.email?.split("@")[0]}
                     email={user?.email}
-                    avatarColor={userProfile?.color || colors.primary}
-                    avatarIcon={userProfile?.avatarIcon || "account"}
+                    avatarId={userProfile?.avatarId}
+                    avatarTone={userProfile?.avatarTone}
                     isPremium={isPremium}
                 />
 

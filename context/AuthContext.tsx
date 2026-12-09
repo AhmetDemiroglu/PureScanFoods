@@ -526,6 +526,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             displayName: null,
             avatarIcon: "account",
             color: null,
+            avatarId: null,
+            avatarTone: null,
         });
 
         // Local guru mesajlarını da temizle

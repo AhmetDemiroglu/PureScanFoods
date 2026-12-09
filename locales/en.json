@@ -614,6 +614,18 @@
         "modalDiet": "Select Diet",
         "modalAllergen": "Manage Allergens",
         "lifeStageWarning": "Special dietary restrictions will be applied for this life stage analysis.",
+        "avatar": {
+            "title": "Profile picture",
+            "random": "Random",
+            "background": "Background color",
+            "groups": {
+                "all": "All",
+                "lina": "Lina",
+                "meyve": "Fruits",
+                "sebze": "Veggies",
+                "mutfak": "Kitchen"
+            }
+        },
         "family": {
             "title": "Family Profiles",
             "desc": "Create profiles for your child or spouse to customize analysis.",
@@ -621,7 +633,7 @@
             "edit": "Edit Family Member",
             "emptyTitle": "No profiles yet",
             "emptyDesc": "Add family members to analyze foods based on their dietary needs.",
-            "avatarHint": "Avatar can be edited after creation",
+            "avatarHint": "Tap the picture to change it",
             "inputName": "Name",
             "namePlaceholder": "Ex: Alice",
             "selectRole": "Relationship",

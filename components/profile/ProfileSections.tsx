@@ -5,6 +5,7 @@ import React, { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Avatar from "../ui/Avatar";
 import { useTranslation } from "react-i18next";
 import { Text } from "../ui/AppText";
 import { useTheme } from "../../context/ThemeContext";
@@ -61,22 +62,22 @@ export function MemberPill({ isPremium }: { isPremium: boolean }) {
 export function ProfileHeader({
   name,
   email,
-  avatarColor,
-  avatarIcon,
+  avatarId,
+  avatarTone,
   isPremium,
 }: {
   name?: string | null;
   email?: string | null;
-  avatarColor: string;
-  avatarIcon: string;
+  avatarId?: string | null;
+  avatarTone?: string | null;
   isPremium: boolean;
 }) {
   const { styles } = useSectionStyles();
 
   return (
     <View style={styles.header}>
-      <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-        <MaterialCommunityIcons name={avatarIcon as any} size={30} color="#FFF" />
+      <View style={styles.avatar}>
+        <Avatar avatarId={avatarId} tone={avatarTone} size={60} />
         {isPremium && (
           <View style={styles.crownBadge}>
             <MaterialCommunityIcons name="crown" size={12} color="#D97706" />
@@ -219,7 +220,7 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
 
     // Başlık: Ayarlar profil kartıyla aynı ölçüler
     header: { flexDirection: "row", alignItems: "center", gap: 14 },
-    avatar: { width: 60, height: 60, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+    avatar: { width: 60, height: 60 },
     crownBadge: {
       position: "absolute",
       bottom: -4,

@@ -28,6 +28,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useUser } from "../context/UserContext";
 import { buildDecision, factsOf, legacyFields, applyNutritionTable, ENGINE_VERSION, type Decision, type FamilyMemberRef, type MemberReport, type ProductFacts, type RuleResult } from "../lib/engine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import Avatar from "../components/ui/Avatar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveScanResultToDB, updateScanAnalysis } from "../lib/firestore";
 import { reportError } from "../lib/telemetry";
@@ -903,9 +904,7 @@ export default function ProductResultScreen() {
                                     style={({ pressed }) => [styles.familyChip, pressed && { transform: [{ scale: 0.96 }] }]}
                                     onPress={() => handleMemberPress(item)}
                                 >
-                                    <View style={[styles.familyAv, { backgroundColor: item.member.color }]}>
-                                        <MaterialCommunityIcons name={item.member.avatarIcon as any} size={18} color="#FFF" />
-                                    </View>
+                                    <Avatar avatarId={item.member.avatarId} tone={item.member.avatarTone} seed={item.member.id} size={36} />
                                     <View style={styles.familyMeta}>
                                         <Text style={[styles.familyNum, { color: mColor }]}>{memberHasProfile ? formatScore(mScore) : '-'}</Text>
                                         <Text style={styles.familyLabel} numberOfLines={1}>{item.member.name}</Text>
@@ -1092,9 +1091,7 @@ export default function ProductResultScreen() {
                             <View style={{ flex: 1 }}>
                                 <View style={styles.sheetHeader}>
                                     <View style={styles.sheetHeaderLeft}>
-                                        <View style={[styles.modalAvatar, { backgroundColor: selectedMemberReport.member.color }]}>
-                                            <MaterialCommunityIcons name={selectedMemberReport.member.avatarIcon as any} size={24} color="#FFF" />
-                                        </View>
+                                        <Avatar avatarId={selectedMemberReport.member.avatarId} tone={selectedMemberReport.member.avatarTone} seed={selectedMemberReport.member.id} size={48} />
                                         <View>
                                             <Text style={styles.modalTitle}>{selectedMemberReport.member.name}</Text>
                                             <Text style={[styles.modalSubtitle, { color: selectedMemberReport.report.color }]}>
@@ -1480,7 +1477,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
             shadowOpacity: 0.04, shadowRadius: 8, elevation: 3,
         }),
     },
-    familyAv: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     familyMeta: { flexDirection: 'column' },
     familyNum: { fontSize: 20, fontWeight: '900', letterSpacing: -1, lineHeight: 22 },
     familyLabel: { fontSize: 12, fontWeight: '500', color: colors.gray[500], marginTop: 1 },
@@ -1542,7 +1538,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16,
     },
     sheetHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    modalAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
     modalTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
     modalSubtitle: { fontSize: 14, fontWeight: '600', marginTop: 2 },
     modalScoreBadge: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

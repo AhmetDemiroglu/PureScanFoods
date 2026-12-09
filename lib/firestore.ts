@@ -10,8 +10,11 @@ export interface UserProfile {
     dietaryPreferences: string[];
     allergens: string[];
     displayName?: string;
+    /** ESKİ alanlar (eski sürümler okur). Yeni sürüm avatarId + avatarTone kullanır (lib/avatars.ts). */
     avatarIcon?: string;
     color?: string;
+    avatarId?: string | null;
+    avatarTone?: string | null;
     createdAt: any;
     lifeStage?: string;
     /** Kampanya/çark bonus tarama bakiyesi. Yalnız sunucu artırır (redeemCode); istemci yalnız azaltır. */
@@ -44,8 +47,11 @@ export interface FamilyMember {
     id: string;
     name: string;
     role: "spouse" | "child" | "mother" | "father" | "sibling" | "friend" | "other" | "self";
+    /** ESKİ alanlar (eski sürümler okur). Yeni sürüm avatarId + avatarTone kullanır (lib/avatars.ts). */
     avatarIcon: string;
     color: string;
+    avatarId?: string | null;
+    avatarTone?: string | null;
     diet: string | null;
     allergens: string[];
     createdAt: any;

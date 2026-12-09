@@ -3,7 +3,7 @@
 // Dil ve tema Ayarlar'a taşındı ("Görünüm ve dil" kartı).
 import { View, Pressable, StyleSheet } from "react-native";
 import { useMemo, useState } from "react";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { AppColors } from "../../constants/colors";
 import { useAuth } from "../../context/AuthContext";
 import AuthModal from "../profile/AuthModal";
@@ -13,6 +13,7 @@ import GlassSurface from "./GlassSurface";
 import PlanBadge from "./PlanBadge";
 import GiftBadge from "../wheel/GiftBadge";
 import HistoryGlyph from "./HistoryGlyph";
+import Avatar from "./Avatar";
 import WheelSheet from "../wheel/WheelSheet";
 import { useWheel } from "../../context/WheelContext";
 
@@ -50,9 +51,9 @@ export default function Header({ onHistoryPress }: HeaderProps) {
           accessibilityLabel={isLoggedIn ? userProfile?.displayName || user?.email || "Profile" : "Profile"}
         >
           {isLoggedIn ? (
-            <View style={[styles.avatarMini, { backgroundColor: userProfile?.color || colors.primary }]}>
-              <MaterialCommunityIcons name={(userProfile?.avatarIcon || "account") as any} size={15} color="#FFF" />
-            </View>
+            // Disk komşularıyla aynı çapta (28); yaprak ve şapka diskten taşar ama düğmenin (40)
+            // ve kapsülün içinde kalır, düzen kaymaz. Hareketsizdir: camı yeniden çizdirmez.
+            <Avatar avatarId={userProfile?.avatarId} tone={userProfile?.avatarTone} size={28} />
           ) : (
             // Oturumsuz kullanıcıda da aynı çapta disk: kapsüldeki üç öğe eş boyda kalır.
             <View style={[styles.avatarMini, styles.avatarGuest]}>

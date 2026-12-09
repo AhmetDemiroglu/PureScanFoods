@@ -4,6 +4,7 @@ import { Text } from "../../components/ui/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Avatar from "../../components/ui/Avatar";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppColors } from "../../constants/colors";
 import { useRouter } from "expo-router";
@@ -363,12 +364,8 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.profileHeader}>
-            <View style={[styles.avatar, { backgroundColor: userProfile?.color || colors.primary }]}>
-              <MaterialCommunityIcons
-                name={(userProfile?.avatarIcon || "account") as any}
-                size={30}
-                color="#FFF"
-              />
+            <View style={styles.avatar}>
+              <Avatar avatarId={userProfile?.avatarId} tone={userProfile?.avatarTone} size={60} />
               {isPremium && (
                 <View style={styles.crownBadge}>
                   <MaterialCommunityIcons name="crown" size={12} color={colors.primary} />
@@ -957,9 +954,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
   avatar: {
     width: 60,
     height: 60,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
   },
   crownBadge: {
     position: "absolute",

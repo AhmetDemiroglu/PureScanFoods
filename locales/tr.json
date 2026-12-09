@@ -614,6 +614,18 @@
         "modalDiet": "Diyet Seçimi",
         "modalAllergen": "Alerjenleri Yönet",
         "lifeStageWarning": "Bu yaş grubu için beslenme analizlerinde özel kısıtlamalar dikkate alınacaktır.",
+        "avatar": {
+            "title": "Profil resmi",
+            "random": "Rastgele",
+            "background": "Zemin rengi",
+            "groups": {
+                "all": "Tümü",
+                "lina": "Lina",
+                "meyve": "Meyveler",
+                "sebze": "Sebzeler",
+                "mutfak": "Mutfak"
+            }
+        },
         "family": {
             "title": "Aile Profilleri",
             "desc": "Çocuğunuz veya eşiniz için profil oluşturun, analizler ona göre yapılsın.",
@@ -621,7 +633,7 @@
             "edit": "Aile Üyesi Düzenle",
             "emptyTitle": "Henüz kimse yok",
             "emptyDesc": "Aile üyelerinizi ekleyerek onların diyetlerine uygun analiz yapabilirsiniz.",
-            "avatarHint": "Avatar oluşturulduktan sonra düzenlenebilir",
+            "avatarHint": "Değiştirmek için resme dokun",
             "inputName": "İsim",
             "namePlaceholder": "Örn: Ali",
             "selectRole": "Yakınlık Derecesi",
