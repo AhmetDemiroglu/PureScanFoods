@@ -14,8 +14,9 @@ export const DEFAULT_AVATAR_ID = "lina";
 
 const BY_ID = new Map<string, AvatarArt>(AVATAR_ART.map((a) => [a.id, a]));
 
-/** avatarId'si olmayan eski aile üyelerine dağıtılan karakterler. Sıra DEĞİŞTİRİLMEZ, sona eklenir:
- *  aynı üye her sürümde aynı karakteri görmeli. */
+/** avatarId'si olmayan eski aile üyelerine dağıtılan karakterler. Liste DONDURULMUŞTUR: sırası
+ *  değişmez, eleman eklenmez ve çıkarılmaz. Seçim `karma % uzunluk` ile yapıldığı için uzunluk
+ *  değişirse eski üyelerin karakteri de değişir. Yeni karakterler yalnız seçicide görünür. */
 const FALLBACK_IDS = ["cilek", "limon", "avokado", "karpuz", "yaban-mersini", "kiraz", "brokoli", "domates", "mantar", "yumurta"].filter((id) => BY_ID.has(id));
 
 const hash = (s: string) => {
