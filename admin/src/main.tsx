@@ -11,6 +11,7 @@ import UsersPage from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
 import Installs from "./pages/Installs";
 import Stores from "./pages/Stores";
+import Ads from "./pages/Ads";
 import Campaigns from "./pages/Campaigns";
 import CampaignDetail from "./pages/CampaignDetail";
 import Wheel from "./pages/Wheel";
@@ -96,6 +97,7 @@ function App() {
                     <Route path="users/:uid" element={<UserDetail />} />
                     <Route path="installs" element={<Installs />} />
                     <Route path="stores" element={<Stores />} />
+                    <Route path="marketing" element={<Ads />} />
                     <Route path="campaigns" element={<Campaigns />} />
                     <Route path="campaigns/:code" element={<CampaignDetail />} />
                     <Route path="wheel" element={<Wheel />} />

@@ -9,6 +9,7 @@ import { parseCampaign } from "../campaigns";
 import { parseWheelConfig, weekKey } from "../wheel";
 import { audit, type Actor } from "./auth";
 import { cleanLink, cleanLocalized, resolveTargets, sendToTargets, type PushAudience } from "./push";
+import { adDaily, adWindows, parseAdCampaign, parseAdReading } from "./ads";
 import { allAuthUsers, buildDay, dropAuthCache, liteOf, type AuthUserLite } from "./rollup";
 import { groupDevices } from "./stores";
 import { loadTestInfo, markTest, recordReleases } from "./testing";
@@ -650,6 +651,49 @@ export const handlers: Record<string, Handler> = {
             db.collection("rc_events").orderBy("createdAt", "desc").limit(100).get(),
         ]);
         return { from, to, rev, ads, events: events.docs.map((d) => ({ id: d.id, ...(plain(d.data()) as object) })) };
+    },
+
+    /* ───── Reklam takibi ───── */
+    "ads.get": async ({ db }, p) => {
+        const snap = await db.collection("ad_campaigns").orderBy("startDay", "desc").limit(50).get();
+        const campaigns = snap.docs.map((d) => ({ id: d.id, ...(plain(d.data()) as Params) })) as Params[];
+        const current = campaigns.find((c) => c.id === p.id) || campaigns[0] || null;
+        if (!current) return { campaigns, id: null, window: null, daily: [] };
+        const window = adWindows(current.startDay, current.endDay, istanbulDay());
+        if (!window) return { campaigns, id: current.id, window: null, daily: [] };
+        const [stores, installs, test] = await Promise.all([
+            docsInRange(db, "store_daily", window.beforeFrom, window.to),
+            db.collection("installs").where("firstSeenDay", ">=", window.beforeFrom).where("firstSeenDay", "<=", window.to).select("firstSeenDay", "region", "platform").get(),
+            loadTestInfo(db),
+        ]);
+        const mine = installs.docs
+            .filter((d) => d.get("platform") === "ios" && !test.installs.has(d.id))
+            .map((d) => ({ day: String(d.get("firstSeenDay")), region: String(d.get("region") || "") }));
+        return { campaigns, id: current.id, window, daily: adDaily(window, current.countries || [], stores as any[], mine) };
+    },
+    "ads.saveCampaign": async ({ db, actor }, p) => {
+        const parsed = parseAdCampaign(p);
+        if (typeof parsed === "string") return bad(parsed);
+        const id = typeof p.id === "string" && /^[A-Za-z0-9]{6,40}$/.test(p.id) ? p.id : null;
+        const ref = id ? db.doc(`ad_campaigns/${id}`) : db.collection("ad_campaigns").doc();
+        if (id && !(await ref.get()).exists) return bad("Kampanya bulunamadı");
+        await ref.set({ ...parsed, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        await audit(db, actor, "ads.saveCampaign", `ad_campaigns/${ref.id}`, { ...parsed });
+        return { id: ref.id };
+    },
+    "ads.saveReading": async ({ db, actor }, p) => {
+        const id = typeof p.id === "string" && /^[A-Za-z0-9]{6,40}$/.test(p.id) ? p.id : bad("Kampanya gerekli");
+        const day = dayRe.test(p.day) && p.day <= istanbulDay() ? String(p.day) : bad("Gün geçersiz");
+        const ref = db.doc(`ad_campaigns/${id}`);
+        const snap = await ref.get();
+        if (!snap.exists) return bad("Kampanya bulunamadı");
+        if (day < String(snap.get("startDay"))) return bad("Gün kampanya başlangıcından önce olamaz");
+        // remove: true kaydı siler, aksi halde o günün toplamı yazılır.
+        const reading = p.remove === true ? null : parseAdReading(p);
+        if (typeof reading === "string") return bad(reading);
+        await ref.update({ [`readings.${day}`]: reading ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
+        await audit(db, actor, "ads.saveReading", `ad_campaigns/${id}`, { day, reading });
+        return { ok: true };
     },
 
     /* ───── Mağaza rakamları ───── */
