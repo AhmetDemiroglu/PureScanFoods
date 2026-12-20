@@ -103,16 +103,16 @@ export default function Ads() {
         { key: "source", title: "Kaynak", wide: true, render: (r) => (r.source === "apple" ? "Apple" : "Elle") },
         { key: "spend", title: "Harcama", align: "right", sort: (r) => r.spendUsd, render: (r) => fmtUsd(r.spendUsd) },
         { key: "imp", title: "Gösterim", align: "right", wide: true, sort: (r) => r.impressions, render: (r) => fmtInt(r.impressions) },
-        { key: "taps", title: "Tıklama", align: "right", sort: (r) => r.taps, render: (r) => fmtInt(r.taps) },
+        { key: "taps", title: "Tıklama", align: "right", wide: true, sort: (r) => r.taps, render: (r) => fmtInt(r.taps) },
         { key: "installs", title: "Kurulum", align: "right", sort: (r) => r.installs, render: (r) => fmtInt(r.installs) },
-        { key: "cpa", title: "Kurulum başı", align: "right", render: (r) => per(r.spendUsd, r.installs) },
+        { key: "cpa", title: "Kurulum başı", align: "right", wide: true, render: (r) => per(r.spendUsd, r.installs) },
         { key: "del", title: "", align: "right", render: (r) => <Button size="sm" variant="ghost" aria-label="Kaydı sil" onClick={() => void remove(r.day)}><Trash2 size={14} /></Button> },
     ];
     const dayColumns: Array<Column<Day>> = [
         { key: "day", title: "Gün", sort: (r) => r.day, render: (r) => fullDay(r.day) },
-        { key: "period", title: "Dönem", render: (r) => (r.during ? "Kampanya" : "Öncesi") },
-        { key: "dl", title: "App Store ilk indirme", align: "right", sort: (r) => r.downloads ?? -1, render: (r) => (r.downloads === null ? <span className="text-faint">rapor yok</span> : fmtInt(r.downloads)) },
-        { key: "inst", title: "Bizim: iOS kurulum", align: "right", sort: (r) => r.installs, render: (r) => fmtInt(r.installs) },
+        { key: "period", title: "Dönem", wide: true, render: (r) => (r.during ? "Kampanya" : "Öncesi") },
+        { key: "dl", title: "İlk indirme", align: "right", sort: (r) => r.downloads ?? -1, render: (r) => (r.downloads === null ? <span className="text-faint">rapor yok</span> : fmtInt(r.downloads)) },
+        { key: "inst", title: "iOS kurulum", align: "right", sort: (r) => r.installs, render: (r) => fmtInt(r.installs) },
     ];
 
     return (
@@ -125,7 +125,7 @@ export default function Ads() {
                     <InfoTip label="Bu sayfadaki rakamlar nereden gelir">
                         {connected
                             ? `Harcama, gösterim, tıklama ve kurulum Apple Ads'ten günde üç kez çekilir. ${sync ? `Son deneme ${fmtDateTime(sync.at)}: ${sync.message}.` : "Henüz çekim yapılmadı."}`
-                            : "Apple Ads anahtarı henüz girilmedi. Harcama, gösterim, tıklama ve kurulum sizin girdiğiniz kayıtlardır."} App Store indirmesi Apple satış raporundan, iOS kurulum kaydı kendi verimizden gelir. Bu ikisi reklam dışı indirmeleri de içerir, yani reklamın tek başına getirdiği sayı değildir. Öncesi, kampanyadan hemen önceki aynı uzunlukta dönemdir. Reklamdan gelen abonelik burada ölçülmez, RevenueCat panelinde görünür.
+                            : "Apple Ads anahtarı henüz girilmedi. Harcama, gösterim, tıklama ve kurulum sizin girdiğiniz kayıtlardır."} App Store indirmesi Apple satış raporundan, iOS kurulum kaydı kendi verimizden gelir. İlk indirme ve kurulum kampanyanın ülkeleri için sayılır: {campaign?.countries.join(", ") || "-"}. Bu ikisi reklam dışı indirmeleri de içerir, yani reklamın tek başına getirdiği sayı değildir. Öncesi, kampanyadan hemen önceki aynı uzunlukta dönemdir. Reklamdan gelen abonelik burada ölçülmez, RevenueCat panelinde görünür.
                     </InfoTip>
                     {campaign && <Button size="sm" variant="ghost" aria-label="Kampanyayı düzenle" title="Kampanyayı düzenle" onClick={() => setEdit("edit")}><Pencil size={15} /></Button>}
                     {connected && <Button size="sm" variant="ghost" onClick={pull} loading={busy === "sync"} aria-label="Apple Ads verisini şimdi çek" title="Apple Ads verisini şimdi çek"><RefreshCw size={15} /></Button>}
@@ -140,10 +140,10 @@ export default function Ads() {
             ) : tab === "ads" ? (
                 <>
                     <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
-                        <Stat label="Harcama" value={last ? fmtUsd(last.spendUsd) : "-"} sub={last && campaign.capUsd ? `Tavanın ${fmtPct(last.spendUsd, campaign.capUsd)} kadarı` : last ? `${fullDay(last.day)} verisi` : "Kayıt yok"} />
+                        <Stat label="Harcama" value={last ? fmtUsd(last.spendUsd) : "-"} sub={last && campaign.capUsd ? `Tavan: ${fmtPct(last.spendUsd, campaign.capUsd)}` : last ? `${fullDay(last.day)} verisi` : "Kayıt yok"} />
                         <Stat label="Kurulum" value={last ? fmtInt(last.installs) : "-"} sub={last ? `${fullDay(last.day)} verisi` : "Kayıt yok"} tone="primary" />
-                        <Stat label="Kurulum başı maliyet" value={last ? per(last.spendUsd, last.installs) : "-"} sub={last ? `Tıklama başı ${per(last.spendUsd, last.taps)}` : "Kayıt yok"} />
-                        <Stat label="Tıklama" value={last ? fmtInt(last.taps) : "-"} sub={last ? `${fmtInt(last.impressions)} gösterim, oran ${fmtPct(last.taps, last.impressions)}` : "Kayıt yok"} />
+                        <Stat label="Kurulum başı" value={last ? per(last.spendUsd, last.installs) : "-"} sub={last ? `Tıklama ${per(last.spendUsd, last.taps)}` : "Kayıt yok"} />
+                        <Stat label="Tıklama" value={last ? fmtInt(last.taps) : "-"} sub={last ? `${fmtInt(last.impressions)} gösterim` : "Kayıt yok"} />
                     </div>
                     <DataTable columns={readingColumns} rows={readings} rowKey={(r) => r.day} loading={loading} empty="Henüz Apple Ads kaydı yok." />
                 </>
@@ -152,10 +152,10 @@ export default function Ads() {
             ) : (
                 <>
                     <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
-                        <Stat label={`İlk indirme: kampanya (${campaign.countries.join(", ")})`} value={now.reported ? fmtInt(now.downloads) : "-"} sub={`${now.days} günün ${now.reported} gününde rapor var`} tone="primary" />
-                        <Stat label="İlk indirme: öncesi" value={before.reported ? fmtInt(before.downloads) : "-"} sub={`${before.days} günün ${before.reported} gününde rapor var`} />
-                        <Stat label="Bizim iOS kurulum: kampanya" value={fmtInt(now.installs)} sub={`${fullDay(data.window.from)} sonrası`} tone="primary" />
-                        <Stat label="Bizim iOS kurulum: öncesi" value={fmtInt(before.installs)} sub={`${fullDay(data.window.beforeFrom)} ile ${fullDay(data.window.beforeTo)} arası`} />
+                        <Stat label="İndirme" value={now.reported ? fmtInt(now.downloads) : "-"} sub={`${now.reported}/${now.days} gün rapor`} tone="primary" />
+                        <Stat label="Önce indirme" value={before.reported ? fmtInt(before.downloads) : "-"} sub={`${before.reported}/${before.days} gün rapor`} />
+                        <Stat label="Kurulum" value={fmtInt(now.installs)} sub="Kampanyada" tone="primary" />
+                        <Stat label="Önce kurulum" value={fmtInt(before.installs)} sub="Kendi kaydımız" />
                     </div>
                     <DataTable columns={dayColumns} rows={[...daily].reverse()} rowKey={(r) => r.day} loading={loading} empty="Bu aralıkta kayıt yok." />
                 </>
