@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import adsPkg from "../lib/admin/ads.js";
+import appleAdsPkg from "../lib/admin/appleAds.js";
+import { generateKeyPairSync, createVerify } from "node:crypto";
 
 const { parseAdCampaign, parseAdReading, adWindows, adDaily } = adsPkg;
 
@@ -31,4 +33,38 @@ test("reklam: raporsuz gün sıfır sayılmaz, başka ülke katılmaz", () => {
     assert.deepEqual(rows.map((r) => [r.day, r.during, r.downloads, r.installs]), [
         ["2026-12-07", false, null, 0], ["2026-12-08", false, null, 0], ["2026-12-09", true, 2, 0], ["2026-12-10", true, null, 1],
     ]);
+});
+
+const { parseAppleAdsCredentials, appleAdsClientSecret, parseAppleAdsReport, syncAppleAds } = appleAdsPkg;
+const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1", privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+const cred = { clientId: "SEARCHADS.a", teamId: "SEARCHADS.b", keyId: "k1", privateKey };
+const report = { result: { rows: [{ metadata: { id: 1, name: "Ornek" }, totalMetrics: { localSpend: { amount: "10.78", currency: "USD" }, impressions: 620, taps: 27, totalInstalls: 9 } }] } };
+
+test("apple ads: eksik anahtar bağlantı sayılmaz, istemci sırrı imzalıdır", () => {
+    assert.equal(parseAppleAdsCredentials("{}"), null);
+    assert.equal(parseAppleAdsCredentials("bozuk"), null);
+    assert.ok(parseAppleAdsCredentials(JSON.stringify(cred)));
+    const [h, b, s] = appleAdsClientSecret(cred, 1000).split(".");
+    assert.ok(createVerify("SHA256").update(`${h}.${b}`).verify({ key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url")));
+    assert.equal(JSON.parse(Buffer.from(b, "base64url")).exp, 2200);
+});
+
+test("apple ads: rapor satırı okunur, sayısı eksik satır atlanır", () => {
+    assert.deepEqual(parseAppleAdsReport(report), [{ id: "1", name: "Ornek", currency: "USD", spendUsd: 10.78, impressions: 620, taps: 27, installs: 9 }]);
+    assert.deepEqual(parseAppleAdsReport({ result: { rows: [{ metadata: { id: 2 }, totalMetrics: {} }] } }), []);
+});
+
+test("apple ads: çekim kaydı ve durumu yazar, hata durumu da yazılır", async () => {
+    const writes = [];
+    const doc = { get: (k) => ({ name: "Ornek", startDay: "2026-12-09", endDay: "2026-12-23" })[k], ref: { update: async (v) => writes.push(v) } };
+    let status;
+    const db = { collection: () => ({ where: () => ({ get: async () => ({ docs: [doc] }) }) }), doc: () => ({ set: async (v) => { status = v; } }) };
+    const answer = (body, ok = true) => ({ ok, status: ok ? 200 : 401, json: async () => body, text: async () => "yetki yok" });
+    const fetcher = async (url) => answer(url.includes("token") ? { access_token: "t" } : url.endsWith("/acls") ? { result: { acls: [{ adAccount: { id: 5 } }] } } : report);
+    assert.equal((await syncAppleAds(db, cred, "2026-12-20", fetcher)).updated, 1);
+    assert.deepEqual(writes[0]["readings.2026-12-20"], { spendUsd: 10.78, impressions: 620, taps: 27, installs: 9, source: "apple" });
+    assert.equal(status.ok, true);
+    const failed = await syncAppleAds(db, cred, "2026-12-20", async () => answer({}, false));
+    assert.equal(failed.ok, false);
+    assert.match(status.message, /401/);
 });

@@ -17,6 +17,7 @@ import { handleRedeemCode, parseCampaign } from "./campaigns";
 import { normalizeCampaignCode } from "./campaignCode";
 import { handleSpinWheel } from "./wheel";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { parseAppleAdsCredentials, syncAppleAds } from "./admin/appleAds";
 import { handleAdmin } from "./admin/api";
 import { checkSession, requireAdmin } from "./admin/auth";
 import { checkReceipts } from "./admin/push";
@@ -459,6 +460,10 @@ function appleStoreConfig() {
         vendorNumber: String(process.env.ASC_VENDOR_NUMBER || "").trim(),
     };
 }
+/* Apple Ads bağlantısı: tek JSON gizli değer. "{}" iken bağlantı yok sayılır. */
+const APPLE_ADS_SECRETS = ["APPLE_ADS_CREDENTIALS"];
+const appleAdsCredentials = () => parseAppleAdsCredentials(String(process.env.APPLE_ADS_CREDENTIALS || ""));
+
 const readBucket: BucketReader = async (bucket, path) => {
     const file = getStorage().bucket(bucket).file(path);
     const [exists] = await file.exists();
@@ -472,7 +477,7 @@ const readBucket: BucketReader = async (bucket, path) => {
  * "session.check" eylemi yetkisiz de çağrılabilir: girişi denetler, bekleyen davet varsa yetkiyi verir.
  * Ayrıntı: admin/api.ts, admin/auth.ts. */
 export const adminApi = onCall(
-    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5, secrets: [...ADMOB_SECRETS, ...STORE_SECRETS] },
+    { region: REGION, cors: true, timeoutSeconds: 540, memory: "1GiB", maxInstances: 5, secrets: [...ADMOB_SECRETS, ...STORE_SECRETS, ...APPLE_ADS_SECRETS] },
     async (request) => {
         const data = (request.data || {}) as Record<string, unknown>;
         const db = getFirestore();
@@ -493,7 +498,13 @@ export const adminApi = onCall(
                 const from = typeof p.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.from) ? p.from : addDays(to, -29);
                 return await syncStores(db, { apple: appleStoreConfig(), playBucket: PLAY_REPORT_BUCKET, read: readBucket }, from, to);
             }
-            return await handleAdmin({ db, auth: getAuth(), actor }, data.action, data.params);
+            if (data.action === "ads.sync") {
+                const cred = appleAdsCredentials();
+                if (!cred) throw new HttpsError("failed-precondition", "Apple Ads anahtarı henüz girilmedi.");
+                return await syncAppleAds(db, cred, new Date().toISOString().slice(0, 10));
+            }
+            const result = await handleAdmin({ db, auth: getAuth(), actor }, data.action, data.params);
+            return data.action === "ads.get" ? { ...(result as object), connected: !!appleAdsCredentials() } : result;
         } catch (error: any) {
             if (error instanceof HttpsError) throw error;
             logger.error("adminApi failed:", data.action, error?.message || error);
@@ -645,6 +656,18 @@ export const storeDaily = onSchedule(
         const r = await syncStores(getFirestore(), { apple: appleStoreConfig(), playBucket: PLAY_REPORT_BUCKET, read: readBucket }, addDays(today, -10), today);
         logger.info(`storeDaily: iOS ${r.ios} gün, Android ${r.android} gün`);
         for (const e of r.errors) await logServerError(getFirestore(), "job", `storeDaily: ${e}`);
+    },
+);
+
+/** Apple Ads toplamları: günde üç kez (Apple raporu birkaç saat gecikir). Anahtar yoksa hiçbir şey yapmaz. */
+export const appleAdsSync = onSchedule(
+    { region: REGION, schedule: "20 9,15,21 * * *", timeZone: "Europe/Istanbul", timeoutSeconds: 120, memory: "256MiB", secrets: APPLE_ADS_SECRETS },
+    async () => {
+        const cred = appleAdsCredentials();
+        if (!cred) return;
+        const r = await syncAppleAds(getFirestore(), cred, new Date().toISOString().slice(0, 10));
+        logger.info(`appleAdsSync: ${r.message}`);
+        if (!r.ok) await logServerError(getFirestore(), "job", `appleAdsSync: ${r.message}`);
     },
 );
 

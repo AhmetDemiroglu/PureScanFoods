@@ -658,9 +658,10 @@ export const handlers: Record<string, Handler> = {
         const snap = await db.collection("ad_campaigns").orderBy("startDay", "desc").limit(50).get();
         const campaigns = snap.docs.map((d) => ({ id: d.id, ...(plain(d.data()) as Params) })) as Params[];
         const current = campaigns.find((c) => c.id === p.id) || campaigns[0] || null;
-        if (!current) return { campaigns, id: null, window: null, daily: [] };
+        const sync = plain((await db.doc("ad_sync/status").get()).data() || null);
+        if (!current) return { campaigns, id: null, window: null, daily: [], sync };
         const window = adWindows(current.startDay, current.endDay, istanbulDay());
-        if (!window) return { campaigns, id: current.id, window: null, daily: [] };
+        if (!window) return { campaigns, id: current.id, window: null, daily: [], sync };
         const [stores, installs, test] = await Promise.all([
             docsInRange(db, "store_daily", window.beforeFrom, window.to),
             db.collection("installs").where("firstSeenDay", ">=", window.beforeFrom).where("firstSeenDay", "<=", window.to).select("firstSeenDay", "region", "platform").get(),
@@ -669,7 +670,7 @@ export const handlers: Record<string, Handler> = {
         const mine = installs.docs
             .filter((d) => d.get("platform") === "ios" && !test.installs.has(d.id))
             .map((d) => ({ day: String(d.get("firstSeenDay")), region: String(d.get("region") || "") }));
-        return { campaigns, id: current.id, window, daily: adDaily(window, current.countries || [], stores as any[], mine) };
+        return { campaigns, id: current.id, window, daily: adDaily(window, current.countries || [], stores as any[], mine), sync };
     },
     "ads.saveCampaign": async ({ db, actor }, p) => {
         const parsed = parseAdCampaign(p);

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../lib/firebase";
-import { fmtDay, fmtInt, fmtPct, fmtUsd, todayIstanbul } from "../lib/format";
+import { fmtDateTime, fmtDay, fmtInt, fmtPct, fmtUsd, todayIstanbul } from "../lib/format";
 import { Button, ErrorBox, Field, InfoTip, Input, Modal, Notice, Select, Spinner, Stat, Tabs, useAction, useApi, useUi } from "../ui/kit";
 import { Page } from "../ui/shell";
 import { DataTable, type Column } from "../ui/table";
 
-interface Reading { day: string; spendUsd: number; impressions: number; taps: number; installs: number }
+interface Reading { day: string; spendUsd: number; impressions: number; taps: number; installs: number; source?: "apple" }
 interface Campaign { id: string; name: string; startDay: string; endDay: string; countries: string[]; capUsd: number | null; readings?: Record<string, Omit<Reading, "day">> }
 interface Day { day: string; during: boolean; downloads: number | null; installs: number }
 
@@ -61,12 +61,12 @@ function ReadingModal({ campaign, onClose, onSaved }: { campaign: Campaign; onCl
     );
 }
 
-/** Reklam takibi. Reklam rakamları elle girilir; mağaza indirmesi ve kurulum kaydı kendiliğinden gelir. */
+/** Reklam takibi. Apple Ads anahtarı girilince reklam rakamları kendiliğinden gelir, yoksa elle girilir. */
 export default function Ads() {
     const [id, setId] = useState("");
     const { data, error, loading, reload } = useApi("ads.get", { id });
-    const { run } = useAction();
-    const { confirm } = useUi();
+    const { busy, run } = useAction();
+    const { confirm, toast } = useUi();
     const [tab, setTab] = useState<"ads" | "measured">("ads");
     const [edit, setEdit] = useState<"new" | "edit" | null>(null);
     const [adding, setAdding] = useState(false);
@@ -89,8 +89,18 @@ export default function Ads() {
         if (await run("remove", () => api("ads.saveReading", { id: campaign.id, day, remove: true }), "Kayıt silindi.")) void reload();
     };
 
+    const connected = data?.connected === true;
+    const sync = data?.sync || null;
+    const pull = async () => {
+        const res = await run("sync", () => api<{ ok: boolean; message: string }>("ads.sync", {}));
+        if (!res) return;
+        toast(res.ok ? "success" : "error", res.message);
+        void reload();
+    };
+
     const readingColumns: Array<Column<Reading>> = [
         { key: "day", title: "Verinin günü", sort: (r) => r.day, render: (r) => fullDay(r.day) },
+        { key: "source", title: "Kaynak", wide: true, render: (r) => (r.source === "apple" ? "Apple" : "Elle") },
         { key: "spend", title: "Harcama", align: "right", sort: (r) => r.spendUsd, render: (r) => fmtUsd(r.spendUsd) },
         { key: "imp", title: "Gösterim", align: "right", wide: true, sort: (r) => r.impressions, render: (r) => fmtInt(r.impressions) },
         { key: "taps", title: "Tıklama", align: "right", sort: (r) => r.taps, render: (r) => fmtInt(r.taps) },
@@ -113,14 +123,18 @@ export default function Ads() {
                     {campaigns.length > 1 && <Select aria-label="Kampanya" value={data?.id || ""} onChange={(e) => setId(e.target.value)} className="!h-8 !w-56 shrink-0 text-[13px]">{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}
                     <Tabs value={tab} onChange={setTab} items={[{ id: "ads", label: "Apple Ads" }, { id: "measured", label: "Mağaza ve cihaz" }]} />
                     <InfoTip label="Bu sayfadaki rakamlar nereden gelir">
-                        Panel Apple Ads hesabına bağlı değil. Harcama, gösterim, tıklama ve kurulum sizin girdiğiniz kayıtlardır. App Store indirmesi Apple satış raporundan, iOS kurulum kaydı kendi verimizden gelir. Bu ikisi reklam dışı indirmeleri de içerir, yani reklamın tek başına getirdiği sayı değildir. Öncesi, kampanyadan hemen önceki aynı uzunlukta dönemdir. Reklamdan gelen abonelik burada ölçülmez, RevenueCat panelinde görünür.
+                        {connected
+                            ? `Harcama, gösterim, tıklama ve kurulum Apple Ads'ten günde üç kez çekilir. ${sync ? `Son deneme ${fmtDateTime(sync.at)}: ${sync.message}.` : "Henüz çekim yapılmadı."}`
+                            : "Apple Ads anahtarı henüz girilmedi. Harcama, gösterim, tıklama ve kurulum sizin girdiğiniz kayıtlardır."} App Store indirmesi Apple satış raporundan, iOS kurulum kaydı kendi verimizden gelir. Bu ikisi reklam dışı indirmeleri de içerir, yani reklamın tek başına getirdiği sayı değildir. Öncesi, kampanyadan hemen önceki aynı uzunlukta dönemdir. Reklamdan gelen abonelik burada ölçülmez, RevenueCat panelinde görünür.
                     </InfoTip>
                     {campaign && <Button size="sm" variant="ghost" aria-label="Kampanyayı düzenle" title="Kampanyayı düzenle" onClick={() => setEdit("edit")}><Pencil size={15} /></Button>}
+                    {connected && <Button size="sm" variant="ghost" onClick={pull} loading={busy === "sync"} aria-label="Apple Ads verisini şimdi çek" title="Apple Ads verisini şimdi çek"><RefreshCw size={15} /></Button>}
                     <Button size="sm" className="ml-auto" onClick={() => setEdit("new")}><Plus size={15} /> <span className="hidden sm:inline">Kampanya</span></Button>
                     {campaign && <Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus size={15} /> <span className="hidden sm:inline">Apple Ads kaydı</span></Button>}
                 </>
             }
         >
+            {connected && sync && !sync.ok && <Notice tone="warning">Apple Ads çekimi başarısız: {sync.message}</Notice>}
             {error ? <ErrorBox error={error} retry={reload} /> : !data ? <Spinner /> : !campaign ? (
                 <Notice>Henüz reklam kampanyası yok. "Kampanya" düğmesiyle adını, tarihlerini ve ülkelerini girin, sonra Apple Ads ekranındaki toplamları kayıt olarak ekleyin.</Notice>
             ) : tab === "ads" ? (
